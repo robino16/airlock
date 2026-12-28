@@ -1,10 +1,10 @@
-<p align="center"><img src="assets/logo.svg" alt="Airlock" width="800"></p>
+<h1 align="center"><img src="assets/logo.svg" alt="Airlock" width="800"></h1>
 
-# Airlock
+<p align="center"><em>Packages wait in the airlock before they get into your project.</em></p>
 
-Packages wait in the airlock before they get into your project.
+Airlock gives coding agents a secure baseline. It keeps supply chain attacks out, and helps a project get ready for production, from first commit to release. It works with Bun, pnpm, npm, uv, and Cargo, adapts to your team's tools and standards, and has no dependencies.
 
-Airlock is a Claude Code plugin that gives coding agents a secure baseline. It keeps supply chain attacks out, and helps a project get ready for production, from first commit to release. It works with Bun, pnpm, npm, uv, and Cargo, adapts to your team's tools and standards, and has no dependencies.
+It is built as a Claude Code plugin, where a guard enforces the rules. The rules and skills are plain Markdown and work with any coding agent, such as OpenCode, GitHub Copilot, or Codex: see [Other coding agents](#other-coding-agents).
 
 - **Checks packages before they are added:** at least 7 days old, widely used, and pinned to an exact version. You decide on anything unusual.
 - **Protects** lock files, secrets, and `.env` files from accidents.
@@ -68,11 +68,17 @@ claude plugin uninstall airlock@robino16 --scope project
 
 The Airlock section in your `AGENTS.md` or `CLAUDE.md`, and settings such as the release age, stay until you delete them.
 
-**Other agents:** copy [`AGENTS.md`](AGENTS.md) and the [`skills`](skills) folder into your project. They get the rules, but not the guard that enforces them. The skill names are distinct, so they do not clash with built-in commands such as `/init` and `/review`.
+### Other coding agents
+
+1. Merge [`AGENTS.md`](AGENTS.md) into your project's `AGENTS.md`, which most agents read.
+2. Copy the [`skills`](skills) folder to where your agent loads skills (`SKILL.md` folders). If it has no skills, the rules still work, and the agent can read a skill file when the rules name it.
+3. Set the release age on each machine ([below](#set-the-release-age-on-your-machine)). Without the Claude Code guard, nothing stops an agent that ignores the rules, but the package managers themselves still refuse versions that are too new.
+
+The skill names are distinct, so they do not clash with built-in commands such as `/init` and `/review`. Where the rules name a Claude Code tool, such as `AskUserQuestion`, the agent uses its own way to ask.
 
 ## Use
 
-Work as usual. The rules load in every session, and Claude picks the right skill for the task. You can also call them yourself:
+Work as usual. The rules load in every session, and the agent picks the right skill for the task. You can also call them yourself:
 
 | Skill | What it does |
 |---|---|
@@ -107,7 +113,7 @@ Releases do not wait for a vulnerability scan: what it finds is usually in produ
 
 ## Set the release age on your machine
 
-Recommended once per machine. It also protects you when no agent is involved, and in projects without Airlock. Merge into existing files:
+Recommended once per machine, even if you decide not to install Airlock. It protects every project, also when no agent is involved. Merge into existing files:
 
 ```toml
 # ~/.config/uv/uv.toml (Windows: %APPDATA%\uv\uv.toml), uv 0.9.17+
