@@ -43,21 +43,25 @@ check_if_changed() {
   fi
 }
 
+# uv audit is a preview feature. The pipelines pin uv, so it changes only when you upgrade uv.
 audit_python() {
-  local requirements status
-  requirements=$(mktemp)
-  uv export --quiet --locked "$@" --no-emit-project --output-file "$requirements" &&
-    uv run --locked pip-audit --require-hashes --disable-pip -r "$requirements"
-  status=$?
-  rm -f "$requirements"
-  return "$status"
+  uv audit --preview-features audit-command --locked "$@"
 }
+
+# To keep pip-audit instead, use this body (a pinned dev dependency):
+#   local requirements status
+#   requirements=$(mktemp)
+#   uv export --quiet --locked "$@" --no-emit-project --output-file "$requirements" &&
+#     uv run --locked pip-audit --require-hashes --disable-pip -r "$requirements"
+#   status=$?
+#   rm -f "$requirements"
+#   return "$status"
 
 # $1 is check or check_if_changed
 audit_backend() {
   cd "$root/$BACKEND_DIR" || exit 1
   "$1" "Python vulnerabilities, production" audit_python --no-default-groups
-  warn "Python vulnerabilities, with dev packages" audit_python --all-groups
+  warn "Python vulnerabilities, with dev packages" audit_python # default groups, dev included
 }
 
 # CWE-506 is embedded malicious code
@@ -79,7 +83,8 @@ backend() {
   check "Ruff lint" uv run --no-sync ruff check .
   check "Ruff format" uv run --no-sync ruff format --check .
   check "Pyright" uv run --no-sync pyright
-  check "Bandit" uv run --no-sync bandit --quiet -c pyproject.toml -r src
+  # From the root: bandit passes silently on a missing folder. [tool.bandit] exclude_dirs keeps .venv out.
+  check "Bandit" uv run --no-sync bandit --quiet -c pyproject.toml -r .
   check "Python tests" uv run --no-sync pytest
   audit_backend check_if_changed
 }

@@ -23,7 +23,7 @@ If the user asked for one part, such as a PR pipeline or deployment, go straight
 
 Summarise your conclusions so the user can correct them.
 
-**Empty project:** write only the instructions from step 4. Add the config with the first manifest.
+**Empty folder** (no files, or not a git repository yet): skip the summary and questions 2 and 3. Ask only question 1, then create `AGENTS.md` with the instructions from step 4 and the size, leaving out the lines that have nothing to record yet. Do not run `git init` unless asked. Add the release age and pins with the first manifest.
 
 ## 2. Safety base
 
@@ -46,7 +46,7 @@ Apply the base after the yes. Then do what was picked in question 3, one part at
 
 ## 4. Record the choices
 
-In `CLAUDE.md` if there is one, else `AGENTS.md` (Claude Code skips `AGENTS.md` when `CLAUDE.md` exists, unless it is imported):
+In `AGENTS.md`, which every agent reads (Claude Code, Copilot, opencode). Create it if there is none; never create a `CLAUDE.md`. Use `CLAUDE.md` only when it exists and does not import `@AGENTS.md`, because Claude Code then skips `AGENTS.md`:
 
 ```markdown
 ## Airlock
@@ -88,7 +88,7 @@ For one recommendation or request at a time, now or months later. If the safety 
 3. Run the existing tests before and after, to tell old failures from new ones. List findings in existing code and ask what to fix; do not hide or mass-fix them.
 4. Update the README commands and the recorded choices, and add an ADR if the project keeps them. Report what was not run and what the user must do by hand.
 
-**Migrations** are always their own part. Offer "Migrate now", "Write a plan only" (`MIGRATION_PLAN.md`, no other change), or "Keep".
+**Migrations** are always their own part. Offer "Migrate now", "Write a plan only" (`MIGRATION_PLAN.md`, no other change), or "Keep". Recommend one, with the reason: "Migrate now" for a small project with few packages and no pipelines, Dockerfiles, or hosts tied to the old tool, such as pip to uv in a few scripts; "Write a plan only" or "Keep" when much depends on the old tool.
 
 ## Scripts and pipelines
 

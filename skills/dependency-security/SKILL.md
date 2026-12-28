@@ -62,7 +62,7 @@ Only when a version in use has a known vulnerability and the version fixing it i
 
 ## Ignoring a vulnerability
 
-Ask first, and only if there is no fix or the project is not affected. One ID at a time, with a reason and a date to look again: `pip-audit --ignore-vuln <ID>`, `bun audit --ignore=<ID>`, `cargo audit --ignore <ID>`, or `.trivyignore`.
+Ask first, and only if there is no fix or the project is not affected. One ID at a time, with a reason and a date to look again: `uv audit --ignore-until-fixed <ID>` (or `--ignore`), `pip-audit --ignore-vuln <ID>`, `bun audit --ignore=<ID>`, `cargo audit --ignore <ID>`, or `.trivyignore`.
 
 ## Config
 
