@@ -1,0 +1,42 @@
+# For separate pipelines, put each job in its own file.
+name: Checks
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  secrets:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@<COMMIT_SHA> # <TAG>
+        with:
+          fetch-depth: 0 # to find every commit in the pull request
+          persist-credentials: false
+      - run: ./scripts/run-checks.sh secrets HEAD^1 # only the commits in this pull request
+
+  backend:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@<COMMIT_SHA> # <TAG>
+        with:
+          fetch-depth: 2 # HEAD^1 is the target branch
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@<COMMIT_SHA> # <TAG>
+        with:
+          version: "<UV_VERSION>"
+      - run: ./scripts/run-checks.sh backend HEAD^1
+
+  frontend:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@<COMMIT_SHA> # <TAG>
+        with:
+          fetch-depth: 2 # HEAD^1 is the target branch
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@<COMMIT_SHA> # <TAG>
+        with:
+          bun-version: "<BUN_VERSION>"
+      - run: ./scripts/run-checks.sh frontend HEAD^1

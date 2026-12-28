@@ -1,0 +1,4 @@
+#!/bin/sh
+# Turn on once per clone: git config core.hooksPath .githooks
+# PowerShell instead: exec pwsh -NoProfile -File scripts/RunChecks.ps1 staged
+exec scripts/run-checks.sh staged

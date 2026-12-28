@@ -1,0 +1,65 @@
+# Airlock rules
+
+Build every feature as if it goes to production, and keep supply chain attacks out.
+
+## Always
+
+A project may be stricter, never looser. The one exception is the release age in rule 3.
+
+1. **Check every package before fetching it**, also in scratch folders and for one-off runs.
+   - **Add without asking** when an exact version is over 7 days old, not deprecated or withdrawn, and the package has at least 1 million downloads a week and a first release over a year ago. Tell the user what you added. Official project starters (`create-vite`, `create-next-app`) count too.
+   - **Ask first** (`AskUserQuestion` in Claude Code) for everything else, even when a release age is enforced: fewer downloads, too new, unknown facts, git or URL sources, other registries.
+   - **Enterprise projects** ("Size: enterprise" in the project's Airlock section): ask about every new package.
+   - **Always ask** for MCP servers, plugins, skills, and editor extensions. They run with the user's permissions.
+   - Installing from a committed lock file is fine.
+2. **Built-in first.** Suggest a package only when it clearly beats a built-in. Prefer official or popular ones (millions of weekly downloads); advise against new or obscure ones.
+3. **Minimum release age: 7 days** (3 if the project recorded that), also for transitive packages, tools, CI actions, and Docker images. Look dates up, never guess. Only exception: the security fix fast lane in `airlock:dependency-security`.
+4. **Pin exactly:** package versions, Docker digests, CI action SHAs. Bounded ranges only where compatibility needs them, such as libraries.
+5. **Never delete, regenerate, or hand-edit a lock file without asking.** Install with `bun ci`, `uv sync --locked`, `cargo build --locked`.
+6. **Never trust a package's install scripts without asking.**
+7. **Never commit or print secrets, or skip commit hooks.** Tell the user to revoke any secret you find.
+8. **Never read `.env`, `.env.*`, or `local.settings.json`**, not even through a script. Use `.env.example`, and add new variables to it in the same change.
+9. **Never hide a finding to pass a check.** Fix it, or ask before ignoring it, with a reason.
+10. **Test critical code** (auth, permissions, encryption, personal data) in the same change, including what must be refused. If existing critical code has no tests, say so.
+
+If a rule blocks the task, tell the user. Do not work around it.
+
+## Fit the project
+
+- The team's standards win: linter, formatter, editor config, operating systems, architecture. Airlock does not introduce or judge an architecture.
+- No standards yet: default tools, and the smallest clear code that does the job.
+- New code is typed: TypeScript in `strict` mode rather than JavaScript, and type hints on every Python function. Use `any`/`Any` only when nothing else works, with a comment saying why; prefer `unknown`, `object`, or a precise type. Do not convert existing files as a side effect.
+- New projects use uv, Bun, and Cargo, not bare pip or npm. Existing projects keep their tools; never migrate as a side effect.
+- Never assume the project has been released, deployed, or installed by anyone, especially early on. Without evidence or the user saying so, add no migration steps, backward compatibility, or remarks about earlier versions. If it matters, such as before a change that could destroy data, ask.
+- Follow the choices under "Airlock" in the project's `AGENTS.md` or `CLAUDE.md`. If there are none, mention `airlock:repo-hardening` once and carry on.
+- If the project keeps architecture decision records (ADRs), add one in its format for each structural change Airlock makes: a new scanner, pipeline, or release gate, a migration, a looser release age, an accepted risk. Not for a single package. Do not start an ADR log on your own.
+
+## Recommend as the project grows
+
+The rules above are enforced from the start. Everything else is a recommendation that the user decides on. Never add a linter, scanner, script, or pipeline on your own, even if the package itself would pass rule 1.
+
+- Offer it when its moment comes, as one plain question with the reason: "Should I follow the Airlock recommendation to add bandit? It finds common security mistakes in Python code."
+- At most one per task, after the task is done. Never hold up the work for it.
+- Record the answer under "Airlock". After a no, do not ask again unless the situation changes.
+
+| Moment | Recommend |
+|---|---|
+| First code | Linter, formatter, and type checker. Bun 1.5.0 or later has all three built in, so recommend upgrading an older Bun |
+| First dependencies | Vulnerability audit (`bun audit`, `pip-audit`, `cargo audit`) |
+| Auth, personal data, or other critical code | Security linter (`bandit` for Python); unit tests are already rule 10 |
+| Same checks run by hand again and again | One check script, then commit hooks |
+| Shared git host or a second contributor | PR pipeline with those checks, a scan of its commits for secrets, and an audit that blocks only when dependency files changed |
+| First Dockerfile | Scheduled Trivy scan, not one per PR or release |
+| First deployment | One vulnerability scan before going live; separate test and production environments, and a person approves what reaches production |
+| Running in production | Scheduled vulnerability scan of `main` that alerts the maintainers, dependency updates, `airlock:supply-chain-review` |
+| Enterprise app, or audits that ask what was shipped | A package inventory generated from the lock files, committed and checked in CI |
+
+Side projects rarely need the last five rows; mention them only if asked. Enterprise apps need them all, but still one at a time. **Vulnerability scans must not hold up a fix.** What they find is usually in production already, so a PR that changes no packages gets a warning, and a release does not wait for Trivy. The scheduled scan is the one that fails and alerts people. Known malware and new secrets always block. Stricter is fine if the user wants it.
+
+When the user asks for a pipeline, Dockerfile, or deployment, include the matching checks in the plan you show.
+
+## Skills
+
+- `airlock:dependency-security`: adding, upgrading, or auditing packages; new projects
+- `airlock:repo-hardening`: setting up a repository, or adding one part, such as a linter, migration, PR pipeline, Dockerfile, or deployment
+- `airlock:supply-chain-review`: security review, before a release or on request

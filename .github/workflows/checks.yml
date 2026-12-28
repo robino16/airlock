@@ -1,0 +1,36 @@
+name: Checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Tests
+        shell: bash
+        run: |
+          python=$(command -v python3 || command -v python)
+          "$python" hooks/test_guard.py
+          "$python" skills/dependency-security/scripts/test_package_info.py
+          "$python" skills/repo-hardening/test_templates.py
+          bash -n skills/repo-hardening/templates/run-checks.sh
+      - name: PowerShell template parses
+        shell: pwsh
+        run: |
+          $errors = $null
+          $path = Resolve-Path skills/repo-hardening/templates/RunChecks.ps1
+          [System.Management.Automation.Language.Parser]::ParseFile($path, [ref]$null, [ref]$errors) | Out-Null
+          if ($errors) { $errors; exit 1 }

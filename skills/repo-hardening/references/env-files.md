@@ -1,0 +1,42 @@
+# Env files
+
+Merge into existing files.
+
+**`.gitignore`**, also `.dockerignore` if images are built, and `.cursorignore` or `.geminiignore` if those tools are used:
+
+```gitignore
+.env
+.env.*
+!.env.example
+```
+
+If `git ls-files` shows a real env file, have the user revoke its secrets, and ask before `git rm --cached`. Some frameworks commit files with public defaults, such as `.env.development`; ask, and add a `!` line for those.
+
+**`.claude/settings.json`**, committed. Name the files: deny rules win over allow rules, and `!` exceptions are not documented, so `Read(.env.*)` would also block `.env.example`. Add the names the project uses; the guard covers the rest:
+
+```json
+{
+  "permissions": {
+    "deny": [
+      "Read(.env)", "Read(.env.local)", "Read(.env.*.local)", "Read(.env.development)",
+      "Read(.env.production)", "Read(.env.staging)", "Read(.env.test)", "Read(.envrc)", "Read(local.settings.json)"
+    ]
+  }
+}
+```
+
+These rules work without Python. They stop the Read tool only, not shell commands.
+
+**Copilot:** create `.copilotignore` with the same lines, but tell the user that GitHub does not document it. The documented way is content exclusion under the repository's Settings > Copilot (Business or Enterprise, organization-owned repositories):
+
+```yaml
+- ".env"
+- ".env.local"
+- ".env.*.local"
+```
+
+**`.env.example`** lists every variable needed to run locally. Collect the names from code and config, never from a real env file. Comment what each is for and where to get it, use safe local defaults, and leave secrets empty. Add `cp .env.example .env` to the README.
+
+**Azure Functions:** treat `local.settings.json` the same way, with a `local.settings.example.json`.
+
+This stops accidents only: scripts and searches through a whole folder can still reach the files.

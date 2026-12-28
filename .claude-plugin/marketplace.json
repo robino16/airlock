@@ -1,0 +1,12 @@
+{
+  "name": "robino16",
+  "description": "Security-focused skills and hooks for coding agents",
+  "owner": { "name": "robino16" },
+  "plugins": [
+    {
+      "name": "airlock",
+      "source": "./",
+      "description": "Supply chain and release security for any repository"
+    }
+  ]
+}

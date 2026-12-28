@@ -1,0 +1,112 @@
+# PreToolUse guard for machines without Python, run by hooks.json with bash 3.2 or later.
+# It cannot look packages up, so it asks about every command that can fetch one, and it
+# matches more loosely than guard.py: it may ask more often, but should never ask less.
+# Uses only bash built-ins, so it works with an empty PATH.
+# shortcut: matches the raw event text, like guard.py; install Python 3.8+ for the full guard.
+
+IFS= read -r -d '' event
+shopt -s nocasematch
+
+field() { # the string value of "$1" in the event, with the common JSON escapes undone
+  local re='"'"$1"'"[[:space:]]*:[[:space:]]*"(([^"\\]|\\.)*)"' value
+  [[ $event =~ $re ]] || return 1
+  value=${BASH_REMATCH[1]}
+  value=${value//\\\"/\"}
+  value=${value//\\n/$'\n'}
+  value=${value//\\t/ }
+  value=${value//\\\\/\\}
+  printf '%s' "${value//\\$'\n'/ }"
+}
+
+decide() {
+  local decision=$1 why=$2
+  if [[ $decision == ask && $(field permission_mode) == bypassPermissions ]]; then
+    decision=deny
+    why="$why Refused in bypassPermissions mode: ask the user to run it or to change mode."
+  fi
+  printf '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "%s", "permissionDecisionReason": "[airlock basic] %s"}}\n' "$decision" "$why"
+  exit 0
+}
+
+B='(^|[^[:alnum:]_.-])' # start of a word
+END='([[:space:]]|$)'
+FILES='(package\.json|bun\.lockb?|uv\.lock|package-lock\.json|yarn\.lock|pnpm-lock\.yaml|pnpm-workspace\.yaml|pyproject\.toml|cargo\.(toml|lock)|\.?bunfig\.toml|uv\.toml|\.npmrc|\.trivyignore|\.gitleaksignore|requirements[[:alnum:]_.-]*\.txt|\.?mcp\.json)'
+ENV_NAME='(\.env(\.[[:alnum:]_.-]+)?|\.envrc|local\.settings\.json)'
+ENV_TAIL="$ENV_NAME([[:space:]'\";|&)<>]|$)"
+ENV_WORD="(^|[^[:alnum:]_.*-])$ENV_TAIL"
+ENV_ARG="['\"]?([^[:space:];&|]*[/\\\\:'\"])?$ENV_TAIL" # one argument that names an env file
+SAMPLE='\.env\.(example|sample|template)'
+NOT_ENV="Env files hold real secrets and are never read by agents. Use .env.example, or ask the user."
+NO_PYTHON="Without Python, Airlock cannot look packages up, so it asks about every package command."
+
+tool=$(field tool_name)
+
+if [[ $tool == Read || $tool == Grep ]]; then
+  for key in file_path path glob; do
+    name=$(field "$key") || continue
+    name=${name##*[/\\]}
+    [[ $name =~ ^$ENV_NAME$ && ! $name =~ ^$SAMPLE ]] && decide deny "$NOT_ENV"
+  done
+  exit 0
+fi
+
+if [[ $tool == Write || $tool == Edit ]]; then
+  path=$(field file_path) || exit 0
+  name=${path##*[/\\]}
+  dir=${path%[/\\]*}
+  dir=${dir##*[/\\]}
+  if [[ $dir == .claude && $name =~ ^settings(\.local)?\.json$ ]]; then
+    decide ask "Claude Code settings: check for permission, hook or plugin changes, also to Airlock itself."
+  elif [[ $dir == .cargo && $name == config.toml ]]; then
+    decide ask "Cargo config: check for release-age or registry changes."
+  elif [[ $name =~ ^$ENV_NAME$ && ! $name =~ ^$SAMPLE ]]; then
+    decide ask "$name: this can overwrite your local secrets."
+  elif [[ $name =~ ^$FILES$ ]]; then
+    decide ask "$name: check for dependency, pin, release-age, ignore-list or MCP server changes."
+  fi
+  exit 0
+fi
+
+command=$(field command) || exit 0
+
+# Env files, with the sample files taken out first
+text=$command
+while [[ $text =~ $SAMPLE ]]; do text=${text/${BASH_REMATCH[0]}/}; done
+for pattern in \
+  "$B(cat|bat|less|more|head|tail|tac|nl|cut|sort|uniq|diff|strings|xxd|od|base64|jq|paste|tee|vim?|nano|source|git[[:space:]]+(show|diff|add|cat-file|blame)|get-content|gc|type|readall(text|lines|bytes)|readlines)[^;&|]*$ENV_WORD" \
+  "$B(e|f)?(grep|rg|sed|awk)[[:space:]]+(-[^[:space:]]+[[:space:]]+)*('[^']*'|\"[^\"]*\"|[^-[:space:]'\"][^[:space:]]*)([[:space:]]+[^;&|[:space:]]+)*[[:space:]]+$ENV_ARG" \
+  "$B(cp|mv|scp|rsync|copy-item|move-item|copy|move)[[:space:]]+(-[^[:space:]]+[[:space:]]+)*$ENV_ARG[[:space:]]*[^[:space:];&|]" \
+  "$B(select-string|sls)[[:space:]][^;&|]*(-path[[:space:]]+$ENV_ARG|[[:space:]]$ENV_ARG[[:space:]]*($|[;&|)]))" \
+  "(^|[^<])<[[:space:]]*$ENV_ARG|@$ENV_ARG"; do
+  [[ $text =~ $pattern ]] && decide deny "$NOT_ENV"
+done
+
+pattern="uv_exclude_newer|uv_no_config|uv_config_file|--exclude-newer|minimum-?release-?age|min-release-age|publish[-_]age|$B(uv|bun)[^;&|]*(--no-config|--config-file|--trust|pm[[:space:]]+trust)|${B}pnpm[^;&|]*approve-builds"
+[[ $command =~ $pattern ]] && decide ask "This overrides the minimum release age or trusts install scripts."
+
+for pattern in \
+  "$B(npx|pnpx|bunx|uvx|pipx)(\.(cmd|exe|ps1))?$END" \
+  "${B}bun[^;&|]*[[:space:]](add|a|x|update|upgrade|create|audit[[:space:]]+fix)$END" \
+  "${B}bun[[:space:]]+(install|i)([[:space:]]+-[^[:space:]]+)*[[:space:]]+[^-[:space:];&|>0-9]" \
+  "${B}uv[^;&|]*[[:space:]](add|pip[[:space:]]+(install|sync)|tool[[:space:]]+(install|run|upgrade)|--with[^[:space:]]*|--upgrade[^[:space:]]*|-u)$END" \
+  "$B(npm|pnpm|yarn)[^;&|]*[[:space:]](install|i|add|update|upgrade|up|exec|dlx|x|create|init)$END" \
+  "${B}yarn[[:space:]]*($|[;&|])" \
+  "${B}cargo[^;&|]*[[:space:]](add|install|binstall|update|upgrade|generate-lockfile)$END" \
+  "$B(pip[0-9.]*|poetry|pdm|pipenv|conda|mamba)[^;&|]*[[:space:]](install|add|update|sync)$END" \
+  "${B}pip-audit[^;&|]*--fix"; do
+  [[ $command =~ $pattern ]] && decide ask "This can fetch third-party packages. Approve only if you agreed to this exact package and version. $NO_PYTHON"
+done
+
+pattern="$B(curl|wget)[^;&]*\|[[:space:]]*(sudo[[:space:]]+)?(ba|z)?sh$END|<\([[:space:]]*(curl|wget)|$B(irm|iwr|invoke-restmethod|invoke-webrequest)[^[:alnum:]].*\|[[:space:]]*(iex|invoke-expression)|$B(iex|invoke-expression)[^[:alnum:]].*(irm|iwr|invoke-restmethod|invoke-webrequest|downloadstring)"
+[[ $command =~ $pattern ]] && decide ask "This runs a script straight from the internet."
+
+pattern="$B(claude|codex|gemini)[^;&|]*(mcp[[:space:]]+add|plugins?[[:space:]]+(install|i|update|marketplace)|extensions?[[:space:]]+(install|update))|$B(code|cursor)[^;&|]*--(install-extension|add-mcp)"
+[[ $command =~ $pattern ]] && decide ask "This adds third-party code that runs with your permissions: an MCP server, plugin or extension."
+
+pattern="--no-verify|core\.hookspath([[:space:]]+[^-[:space:]]|=)|${B}git[^;&|]*commit[^;&|]*[[:space:]]-[a-z]*n[a-z]*$END"
+[[ $command =~ $pattern ]] && decide ask "This skips or replaces the git hooks."
+
+pattern="$B(rm|mv|cp|tee|truncate|unlink|sed|git[[:space:]]+(rm|checkout|restore)|remove-item|del|erase|move-item|copy-item|set-content|add-content|clear-content|out-file)[^[:alnum:]_-][^;&|]*$FILES|>[[:space:]]*[^[:space:];&|]*$FILES"
+[[ $command =~ $pattern ]] && decide ask "This changes a dependency manifest, lock file, release-age config, ignore list or MCP servers."
+
+exit 0

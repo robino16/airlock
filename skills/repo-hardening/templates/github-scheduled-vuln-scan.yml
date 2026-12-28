@@ -1,0 +1,61 @@
+# Scans the main branch for known vulnerabilities and secrets, so that pull requests and releases do not wait for it.
+name: Scheduled vulnerability scan
+
+on:
+  schedule:
+    - cron: "0 6 * * *" # daily; runs from the default branch
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@<COMMIT_SHA> # <TAG>
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@<COMMIT_SHA> # <TAG>
+        with:
+          version: "<UV_VERSION>"
+      - uses: oven-sh/setup-bun@<COMMIT_SHA> # <TAG>
+        with:
+          bun-version: "<BUN_VERSION>"
+      - run: ./scripts/run-checks.sh audit
+
+  image:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@<COMMIT_SHA> # <TAG>
+        with:
+          persist-credentials: false
+      # If production runs another version than main, pull and scan that digest instead.
+      - run: docker build --tag app:scan .
+      - run: ./scripts/run-checks.sh image app:scan
+
+  secrets:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@<COMMIT_SHA> # <TAG>
+        with:
+          fetch-depth: 0 # the full history
+          persist-credentials: false
+      - run: ./scripts/run-checks.sh secrets
+
+  notify:
+    needs: [audit, image, secrets]
+    if: failure()
+    runs-on: ubuntu-24.04
+    permissions:
+      issues: write
+    steps:
+      # GitHub emails only the person who last edited the schedule. An issue reaches everyone who watches the repository.
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TITLE: Scheduled vulnerability scan failed
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          open=$(gh issue list --state open --search "\"$TITLE\" in:title" --json number --jq length)
+          if [ "$open" = 0 ]; then gh issue create --title "$TITLE" --body "See $RUN_URL"; fi

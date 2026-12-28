@@ -1,0 +1,59 @@
+# Scans the main branch for known vulnerabilities and secrets, so that pull requests and releases do not wait for it.
+# Alerts: add a "A build fails" subscription for the team under Project settings > Notifications.
+# Checksums are published with each uv and Bun release on GitHub.
+trigger: none
+pr: none
+
+schedules:
+  - cron: "0 6 * * *"
+    displayName: Daily vulnerability scan
+    branches:
+      include: [main]
+    always: true # also when the code is unchanged
+
+pool:
+  vmImage: ubuntu-24.04
+
+jobs:
+  - job: audit
+    steps:
+      - checkout: self
+        persistCredentials: false
+      - bash: |
+          set -euo pipefail
+          cd "$(Agent.TempDirectory)"
+          name=uv-x86_64-unknown-linux-gnu
+          curl -fsSLO "https://github.com/astral-sh/uv/releases/download/<UV_VERSION>/$name.tar.gz"
+          echo "<UV_SHA256>  $name.tar.gz" | sha256sum --check
+          tar -xzf "$name.tar.gz"
+          echo "##vso[task.prependpath]$PWD/$name"
+        displayName: Install uv
+      - bash: |
+          set -euo pipefail
+          cd "$(Agent.TempDirectory)"
+          name=bun-linux-x64
+          curl -fsSLO "https://github.com/oven-sh/bun/releases/download/bun-v<BUN_VERSION>/$name.zip"
+          echo "<BUN_SHA256>  $name.zip" | sha256sum --check
+          unzip -q "$name.zip"
+          echo "##vso[task.prependpath]$PWD/$name"
+        displayName: Install Bun
+      - bash: ./scripts/run-checks.sh audit
+        displayName: Package vulnerabilities
+
+  - job: image
+    steps:
+      - checkout: self
+        persistCredentials: false
+      # If production runs another version than main, pull and scan that digest instead.
+      - bash: docker build --tag app:scan .
+        displayName: Build image
+      - bash: ./scripts/run-checks.sh image app:scan
+        displayName: Trivy
+
+  - job: secrets
+    steps:
+      - checkout: self
+        fetchDepth: 0 # the full history
+        persistCredentials: false
+      - bash: ./scripts/run-checks.sh secrets
+        displayName: Secret scan

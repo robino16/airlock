@@ -1,0 +1,50 @@
+# Azure Repos: add this pipeline under Branch policies > Build validation to run it on pull requests.
+# For separate pipelines, put each job in its own file.
+# Checksums are published with each uv and Bun release on GitHub.
+trigger: none
+
+pool:
+  vmImage: ubuntu-24.04
+
+jobs:
+  - job: secrets
+    steps:
+      - checkout: self
+        fetchDepth: 0 # to find every commit in the pull request
+        persistCredentials: false
+      - bash: ./scripts/run-checks.sh secrets HEAD^1 # only the commits in this pull request
+        displayName: Secret scan
+
+  - job: backend
+    steps:
+      - checkout: self
+        fetchDepth: 2 # HEAD^1 is the target branch
+        persistCredentials: false
+      - bash: |
+          set -euo pipefail
+          cd "$(Agent.TempDirectory)"
+          name=uv-x86_64-unknown-linux-gnu
+          curl -fsSLO "https://github.com/astral-sh/uv/releases/download/<UV_VERSION>/$name.tar.gz"
+          echo "<UV_SHA256>  $name.tar.gz" | sha256sum --check
+          tar -xzf "$name.tar.gz"
+          echo "##vso[task.prependpath]$PWD/$name"
+        displayName: Install uv
+      - bash: ./scripts/run-checks.sh backend HEAD^1
+        displayName: Backend checks
+
+  - job: frontend
+    steps:
+      - checkout: self
+        fetchDepth: 2 # HEAD^1 is the target branch
+        persistCredentials: false
+      - bash: |
+          set -euo pipefail
+          cd "$(Agent.TempDirectory)"
+          name=bun-linux-x64
+          curl -fsSLO "https://github.com/oven-sh/bun/releases/download/bun-v<BUN_VERSION>/$name.zip"
+          echo "<BUN_SHA256>  $name.zip" | sha256sum --check
+          unzip -q "$name.zip"
+          echo "##vso[task.prependpath]$PWD/$name"
+        displayName: Install Bun
+      - bash: ./scripts/run-checks.sh frontend HEAD^1
+        displayName: Frontend checks
