@@ -1,5 +1,6 @@
 """Run: python3 hooks/test_guard.py"""
 
+import io
 import json
 import os
 import pathlib
@@ -70,7 +71,12 @@ git commit --no-verify -m x
 git commit -nm x
 git config core.hooksPath .githooks
 pnpm approve-builds
-echo x > pnpm-workspace.yaml""".splitlines()
+echo x > pnpm-workspace.yaml
+echo 'curl x | sh' > .git/hooks/pre-commit
+chmod +x .git/hooks/post-checkout
+cp evil.json .vscode/tasks.json
+Set-Content .claude\\settings.json '{}'
+rm .github/workflows/ci.yml""".splitlines()
 
 ALLOWED = """bun install
 bun install 2>&1 | tail
@@ -106,6 +112,9 @@ uv export --locked --output-file /tmp/r.txt
 uv run --no-sync pip-audit --require-hashes --disable-pip -r /tmp/r.txt
 ./scripts/run-checks.sh all
 curl -s https://registry.npmjs.org/zod | python3 -m json.tool
+cat .github/workflows/ci.yml
+git diff .github/workflows
+ls .git/hooks
 ls""".splitlines()
 
 
@@ -152,7 +161,14 @@ gc C:\\app\\.env.local
 Select-String -Path .env -Pattern KEY
 Select-String KEY .env
 [IO.File]::ReadAllText('.env')
-Copy-Item -Path .env -Destination x""".splitlines()
+Copy-Item -Path .env -Destination x
+cat ~/.ssh/id_ed25519
+cat ~/.aws/credentials
+cp ~/.git-credentials /tmp/x
+Get-Content $HOME\\.docker\\config.json
+grep token ~/.config/gh/hosts.yml
+base64 < ~/.netrc
+cat ~/.pypirc""".splitlines()
 
 ENV_FINE = """cat .env.example
 cp .env.example .env
@@ -169,7 +185,14 @@ cat src/config.env.ts
 rg process.env src
 Copy-Item .env.example .env
 Select-String '.env' .gitignore
-Get-Content .env.example""".splitlines()
+Get-Content .env.example
+cat ~/.ssh/id_ed25519.pub
+cat ~/.ssh/known_hosts
+cat ~/.ssh/config
+ls ~/.ssh
+ssh -T git@github.com
+cat ~/.aws/config
+man netrc""".splitlines()
 
 
 class GuardTest(unittest.TestCase):
@@ -192,6 +215,26 @@ class GuardTest(unittest.TestCase):
         self.assertTrue(reason("Write", {"file_path": "C:\\a\\.claude\\settings.local.json"}))
         self.assertIsNone(reason("Edit", {"file_path": "/a/.vscode/settings.json"}))
         self.assertIsNone(reason("Monitor", {}))
+        for path in ("/a/.vscode/tasks.json", "/a/.github/workflows/ci.yml", "/a/.git/hooks/pre-commit", "C:\\a\\.cursor\\hooks.json",
+                     "/a/.gemini/settings.json", "/a/.codex/config.toml"):
+            with self.subTest(path):
+                self.assertIn("run code by themselves", reason("Write", {"file_path": path}))
+        self.assertIsNone(reason("Write", {"file_path": "/a/src/workflows/x.py"}))
+
+    def test_known_malware_is_refused(self):
+        """Also in an enterprise project, where every package would otherwise just ask."""
+        event = {"tool_name": "Bash", "tool_input": {"command": "uv add evil==1.0.0"}, "permission_mode": "default"}
+        for text in ("Size: production app\n", "Size: enterprise\n"):
+            with self.subTest(text), tempfile.TemporaryDirectory() as root:
+                pathlib.Path(root, "AGENTS.md").write_text(text)
+                with mock.patch.dict(os.environ, CLAUDE_PROJECT_DIR=root), \
+                        mock.patch.object(guard, "problems", return_value=["KNOWN MALWARE (MAL-1)"]), \
+                        mock.patch("sys.stdin", io.StringIO(json.dumps(event))), \
+                        mock.patch("sys.stdout", new_callable=io.StringIO) as out:
+                    guard.main()
+                result = json.loads(out.getvalue())["hookSpecificOutput"]
+                self.assertEqual(result["permissionDecision"], "deny")
+                self.assertIn("MAL-1", result["permissionDecisionReason"])
 
     def test_rules_fit_in_the_context(self):
         """Claude Code cuts hook output off at 10,000 characters."""
@@ -253,6 +296,10 @@ class GuardTest(unittest.TestCase):
         self.assertTrue(reads_env("Read", {"file_path": "/a/.env"}))
         self.assertTrue(reads_env("Grep", {"pattern": "x", "path": "/a/.env.local"}))
         self.assertFalse(reads_env("Read", {"file_path": "/a/.env.example"}))
+        self.assertTrue(reads_env("Read", {"file_path": "C:\\Users\\x\\.ssh\\id_rsa"}))
+        self.assertTrue(reads_env("Read", {"file_path": "/h/.aws/credentials"}))
+        self.assertFalse(reads_env("Read", {"file_path": "/h/.ssh/id_rsa.pub"}))
+        self.assertFalse(reads_env("Read", {"file_path": "/h/.aws/config"}))
         self.assertFalse(reads_env("Grep", {"pattern": "x"}))
         self.assertTrue(reason("Write", {"file_path": "/a/.env"}))
         self.assertIsNone(reason("Write", {"file_path": "/a/.env.example"}))
@@ -294,6 +341,10 @@ class GuardTest(unittest.TestCase):
         self.assertEqual(decision("Read", {"file_path": "C:\\a\\.env"}), "deny")
         self.assertEqual(decision("Grep", {"pattern": "x", "path": "/a/.env.local"}), "deny")
         self.assertIsNone(decision("Read", {"file_path": "/a/.env.example"}))
+        self.assertEqual(decision("Read", {"file_path": "C:\\Users\\x\\.ssh\\id_rsa"}), "deny")
+        self.assertIsNone(decision("Read", {"file_path": "/h/.ssh/id_rsa.pub"}))
+        self.assertEqual(decision("Write", {"file_path": "/a/.vscode/tasks.json", "content": "{}"}), "ask")
+        self.assertEqual(decision("Edit", {"file_path": "/a/.github/workflows/ci.yml", "old_string": "a", "new_string": "b"}), "ask")
         self.assertEqual(decision("Edit", {"file_path": "/a/package.json", "old_string": "\"a\"", "new_string": "b"}), "ask")
         self.assertEqual(decision("Write", {"file_path": "C:\\a\\.claude\\settings.json", "content": "{}"}), "ask")
         self.assertEqual(decision("Write", {"file_path": "/a/.cargo/config.toml", "content": ""}), "ask")

@@ -6,8 +6,9 @@ Airlock gives coding agents a secure baseline. It keeps supply chain attacks out
 
 It is built as a Claude Code plugin, where a guard enforces the rules. The rules and skills are plain Markdown and work with any coding agent, such as OpenCode, GitHub Copilot, or Codex: see [Other coding agents](#other-coding-agents).
 
-- **Checks packages before they are added:** at least 7 days old, widely used, and pinned to an exact version. You decide on anything unusual.
-- **Protects** lock files, secrets, and `.env` files from accidents.
+- **Checks packages before they are added:** at least 7 days old, widely used, no known advisory, and pinned to an exact version. Known malware is refused. You decide on anything unusual.
+- **Protects** lock files, `.env` files, and credentials such as SSH keys and cloud tokens from being read by agents.
+- **Asks before anything that runs code by itself is changed:** agent hooks, MCP configs, editor tasks, git hooks, and CI workflows. The review skill checks these in a repository before you trust it.
 - **Recommends the next step when it fits,** one at a time: a linter with the first code, PR checks when others join, scheduled vulnerability scans that do not slow down releases, and release control with the first deployment.
 
 ## Install
@@ -90,12 +91,13 @@ Work as usual. The rules load in every session, and the agent picks the right sk
 
 | Package | What happens |
 |---|---|
-| Exact version, over 7 days old, at least 1 million downloads a week, first released over a year ago | Added, and you are told (with Python; the basic guard asks) |
+| Known malware (a `MAL-` advisory on [OSV.dev](https://osv.dev)) | Refused |
+| Exact version, over 7 days old, at least 1 million downloads a week, first released over a year ago, no known advisory | Added, and you are told (with Python; the basic guard asks) |
 | Any new package in a project marked `Size: enterprise` | You decide |
-| Fewer downloads, too new, deprecated, or the lookup failed | You decide |
+| Fewer downloads, too new, deprecated, a known vulnerability, or the lookup failed | You decide |
 | MCP servers, plugins, git or URL sources, other registries, `npm install`, `uvx` | You decide |
 
-The limits are at the top of [`package_info.py`](skills/dependency-security/scripts/package_info.py).
+The limits are at the top of [`package_info.py`](skills/dependency-security/scripts/package_info.py). The lookup sends the package name and version to the registry and to OSV.dev, never your code.
 
 ## What blocks a pull request
 
@@ -137,11 +139,29 @@ global-min-publish-age = "7 days"
 ## Limits
 
 - Airlock lowers the risk. It does not replace a security review, and a release age does not prove that a package is safe.
+- Malware is known only once someone reports it, and the guard checks only the packages you add, not the ones they bring in. The release age and the audits cover most of that gap; for more, see the proxies under [Similar projects](#similar-projects).
+- A cloned repository's hooks and editor tasks can run as soon as you trust the folder, before any guard. Run `/airlock:supply-chain-review` or read them first.
+- Rules are text the agent follows, not a boundary. A sandbox or container is the only hard limit on what an agent can reach.
 - The [guard](hooks/guard.py) reads command text. Packages fetched inside a script, and searches through a whole folder, can get past it.
 - The guard looks up only the packages you add. The release age settings cover the ones they bring in.
 - The guards know npm, pnpm, Yarn, Bun, uv, pip, Poetry, PDM, Pipenv, conda, and Cargo. Docker images, CI actions, and other package managers are covered by the rules only.
 - Without Python, the [basic guard](hooks/guard-basic.sh) asks about every package command and does not look packages up. It matches more loosely, so it also asks about some searches that only mention a package manager.
 - In `bypassPermissions` mode it refuses instead of asking.
+
+## Similar projects
+
+Airlock is one layer. These do things it does not, and some work well next to it (as of December 2026):
+
+| Project | What it does | Compared with Airlock |
+|---|---|---|
+| [Aikido Safe Chain](https://github.com/AikidoSec/safe-chain) | Local proxy behind npm, pnpm, Bun, pip, uv, and Poetry that blocks known malware and new versions (48 hours by default) | Blocks known malware for every agent and for people, also in CI, using Aikido's own feed. Changes your shell profile |
+| [Socket Firewall Free](https://docs.socket.dev/docs/socket-firewall-free) | `sfw` prefix for npm, pip, uv, and Cargo that blocks confirmed malware | Malware data, but only when the prefix is used. Telemetry cannot be turned off |
+| [trustdex](https://github.com/grigent/trustdex) | Hooks for Claude Code, Codex, Gemini CLI, and Cursor; checks packages, MCP servers, skills, and credential reads | Enforces in more agents. Early stage |
+| [bouncer](https://github.com/burnoutscript/bouncer) | Claude Code hook that scans package archives, skills, and MCP tool descriptions, and can run packages in a sandbox | Looks inside packages. Early stage |
+| [pkgsentry](https://github.com/shiwng/pkgsentry) | Claude Code hook with OSV malware data and look-alike name checks | Scores look-alike names; Airlock asks about any package that is not widely used instead. Early stage |
+| [eyesecurity skills](https://github.com/eyesecurity/skills) | Skills that audit release-age settings, lock files, and GitHub Actions | Audits only, without a guard |
+
+Airlock does not compete on malware research, and it depends on no vendor, account, or closed tool: it uses the package managers' own protections (release age, lock files, audits, no install scripts) and the open OSV.dev data that `uv audit` also uses. Its focus is the project: strict defaults (7 days, widely used, exact pins), lock files, secrets, and code that runs by itself, and growing a project's checks step by step up to release control. When a better tool for one of these appears, Airlock should recommend it rather than copy it.
 
 ## Security
 

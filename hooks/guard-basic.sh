@@ -31,21 +31,34 @@ decide() {
 B='(^|[^[:alnum:]_.-])' # start of a word
 END='([[:space:]]|$)'
 FILES='(package\.json|bun\.lockb?|uv\.lock|package-lock\.json|yarn\.lock|pnpm-lock\.yaml|pnpm-workspace\.yaml|pyproject\.toml|cargo\.(toml|lock)|\.?bunfig\.toml|uv\.toml|\.npmrc|\.trivyignore|\.gitleaksignore|requirements[[:alnum:]_.-]*\.txt|\.?mcp\.json)'
-ENV_NAME='(\.env(\.[[:alnum:]_.-]+)?|\.envrc|local\.settings\.json)'
+# Credentials that stealers look for; NOT_SECRET is taken out of the text first
+CRED='(\.ssh[/\\][^[:space:]/\\;|&)<>]+|\.aws[/\\]credentials|\.azure[/\\][^[:space:];|&)<>]*token[^[:space:];|&)<>]*|\.kube[/\\]config|\.docker[/\\]config\.json|\.git-credentials|\.pypirc|[._]netrc|gh[/\\]hosts\.yml|gcloud[/\\](credentials|access_tokens)\.db|gcloud[/\\]application_default_credentials\.json|\.cargo[/\\]credentials(\.toml)?)'
+NOT_SECRET='\.ssh[/\\](known_hosts|config|[^[:space:]/\\]*\.pub)([^[:alnum:]_.-]|$)|\.env\.(example|sample|template)'
+# These run code by themselves: when a session or folder opens, on a git command, or in CI
+AUTORUN='(\.claude[/\\]settings(\.local)?\.json|\.vscode[/\\]tasks\.json|\.cursor[/\\](hooks|mcp)\.json|\.gemini[/\\]settings\.json|\.codex[/\\](config\.toml|hooks\.json)|\.git[/\\]hooks[/\\]|\.github[/\\]workflows[/\\])'
+AUTORUNS="This changes agent settings, editor tasks, git hooks or CI workflows, which run code by themselves. Check for commands nobody asked for, and for changes to Airlock itself."
+ENV_NAME="(\.env(\.[[:alnum:]_.-]+)?|\.envrc|local\.settings\.json|$CRED)"
 ENV_TAIL="$ENV_NAME([[:space:]'\";|&)<>]|$)"
 ENV_WORD="(^|[^[:alnum:]_.*-])$ENV_TAIL"
 ENV_ARG="['\"]?([^[:space:];&|]*[/\\\\:'\"])?$ENV_TAIL" # one argument that names an env file
 SAMPLE='\.env\.(example|sample|template)'
-NOT_ENV="Env files hold real secrets and are never read by agents. Use .env.example, or ask the user."
+NOT_ENV="Env and credential files hold real secrets and are never read by agents. Use .env.example, or ask the user."
+
+without_samples() { # $1 without the files that hold no secrets
+  local text=$1
+  while [[ $text =~ $NOT_SECRET ]]; do text=${text/${BASH_REMATCH[0]}/}; done
+  printf '%s' "$text"
+}
 NO_PYTHON="Without Python, Airlock cannot look packages up, so it asks about every package command."
 
 tool=$(field tool_name)
 
 if [[ $tool == Read || $tool == Grep ]]; then
   for key in file_path path glob; do
-    name=$(field "$key") || continue
-    name=${name##*[/\\]}
+    path=$(field "$key") || continue
+    name=${path##*[/\\]}
     [[ $name =~ ^$ENV_NAME$ && ! $name =~ ^$SAMPLE ]] && decide deny "$NOT_ENV"
+    [[ $(without_samples "$path") =~ (^|[/\\])$CRED$ ]] && decide deny "$NOT_ENV"
   done
   exit 0
 fi
@@ -55,8 +68,8 @@ if [[ $tool == Write || $tool == Edit ]]; then
   name=${path##*[/\\]}
   dir=${path%[/\\]*}
   dir=${dir##*[/\\]}
-  if [[ $dir == .claude && $name =~ ^settings(\.local)?\.json$ ]]; then
-    decide ask "Claude Code settings: check for permission, hook or plugin changes, also to Airlock itself."
+  if [[ $path =~ $AUTORUN ]]; then
+    decide ask "$AUTORUNS"
   elif [[ $dir == .cargo && $name == config.toml ]]; then
     decide ask "Cargo config: check for release-age or registry changes."
   elif [[ $name =~ ^$ENV_NAME$ && ! $name =~ ^$SAMPLE ]]; then
@@ -69,9 +82,8 @@ fi
 
 command=$(field command) || exit 0
 
-# Env files, with the sample files taken out first
-text=$command
-while [[ $text =~ $SAMPLE ]]; do text=${text/${BASH_REMATCH[0]}/}; done
+# Env and credential files, with the sample files and public keys taken out first
+text=$(without_samples "$command")
 for pattern in \
   "$B(cat|bat|less|more|head|tail|tac|nl|cut|sort|uniq|diff|strings|xxd|od|base64|jq|paste|tee|vim?|nano|source|git[[:space:]]+(show|diff|add|cat-file|blame)|get-content|gc|type|readall(text|lines|bytes)|readlines)[^;&|]*$ENV_WORD" \
   "$B(e|f)?(grep|rg|sed|awk)[[:space:]]+(-[^[:space:]]+[[:space:]]+)*('[^']*'|\"[^\"]*\"|[^-[:space:]'\"][^[:space:]]*)([[:space:]]+[^;&|[:space:]]+)*[[:space:]]+$ENV_ARG" \
@@ -105,6 +117,9 @@ pattern="$B(claude|codex|gemini)[^;&|]*(mcp[[:space:]]+add|plugins?[[:space:]]+(
 
 pattern="--no-verify|core\.hookspath([[:space:]]+[^-[:space:]]|=)|${B}git[^;&|]*commit[^;&|]*[[:space:]]-[a-z]*n[a-z]*$END"
 [[ $command =~ $pattern ]] && decide ask "This skips or replaces the git hooks."
+
+pattern="$B(rm|mv|cp|tee|truncate|unlink|ln|chmod|sed|git[[:space:]]+(rm|checkout|restore)|remove-item|del|erase|move-item|copy-item|set-content|add-content|clear-content|out-file|new-item)[^[:alnum:]_-][^;&|]*$AUTORUN|>[[:space:]]*[^[:space:];&|]*$AUTORUN"
+[[ $command =~ $pattern ]] && decide ask "$AUTORUNS"
 
 pattern="$B(rm|mv|cp|tee|truncate|unlink|sed|git[[:space:]]+(rm|checkout|restore)|remove-item|del|erase|move-item|copy-item|set-content|add-content|clear-content|out-file)[^[:alnum:]_-][^;&|]*$FILES|>[[:space:]]*[^[:space:];&|]*$FILES"
 [[ $command =~ $pattern ]] && decide ask "This changes a dependency manifest, lock file, release-age config, ignore list or MCP servers."

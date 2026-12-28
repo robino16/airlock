@@ -1,4 +1,4 @@
-"""PreToolUse hook: ask before package, lock file or agent tool changes, and refuse to read .env files.
+"""PreToolUse hook: ask before package, lock file, agent tool or autorun config changes; refuse known malware and reading secrets.
 
 Adding an exact version of a common package that is old enough needs no question,
 unless the project's Airlock section says "Size: enterprise".
@@ -15,7 +15,7 @@ import shlex
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "skills/dependency-security/scripts"))
-from package_info import problems
+from package_info import MALWARE, problems
 
 FILES = (
     r"(?:package\.json|bun\.lockb?|uv\.lock|package-lock\.json|yarn\.lock|pnpm-lock\.yaml|pnpm-workspace\.yaml"
@@ -25,7 +25,23 @@ ARGS = r"\b[^;&|\n]*?\s"  # anything up to a later word of the same command
 
 # Files with real values; .env.example and the like are meant to be read.
 ENV = r"(?:\.env(?:\.(?!(?:example|sample|template)\b)[\w.-]+)?|\.envrc|local\.settings\.json)"
-ENV_WORD = rf"(?<![\w.*-]){ENV}(?=[\s'\";|&)<>]|$)"
+# Credentials that stealers look for. Public keys, known_hosts and ssh config hold no secrets.
+CREDENTIALS = (
+    r"(?:\.ssh[/\\](?!known_hosts|config\b|[^\s/\\'\"]*\.pub\b)[^\s/\\'\";|&)<>]+|\.aws[/\\]credentials"
+    r"|\.azure[/\\][^\s'\";|&)<>]*token[^\s'\";|&)<>]*|\.kube[/\\]config|\.docker[/\\]config\.json|\.git-credentials"
+    r"|\.pypirc|[._]netrc|gh[/\\]hosts\.yml|gcloud[/\\](?:credentials|access_tokens)\.db"
+    r"|gcloud[/\\]application_default_credentials\.json|\.cargo[/\\]credentials(?:\.toml)?)"
+)
+ENV_WORD = rf"(?<![\w.*-])(?:{ENV}|{CREDENTIALS})(?=[\s'\";|&)<>]|$)"
+# These run code by themselves: when a session or folder opens, on a git command, or in CI
+AUTORUN = (
+    r"(?:\.claude[/\\]settings(?:\.local)?\.json|\.vscode[/\\]tasks\.json|\.cursor[/\\](?:hooks|mcp)\.json"
+    r"|\.gemini[/\\]settings\.json|\.codex[/\\](?:config\.toml|hooks\.json)|\.git[/\\]hooks[/\\]|\.github[/\\]workflows[/\\])"
+)
+AUTORUNS = (
+    "This changes agent settings, editor tasks, git hooks or CI workflows, which run code by themselves."
+    " Check for commands nobody asked for, and for changes to Airlock itself."
+)
 READS_ENV = re.compile(
     rf"\b(?:cat|bat|less|more|head|tail|tac|nl|cut|sort|uniq|diff|strings|xxd|od|base64|jq|paste|tee|vim?|nano"
     rf"|git\s+(?:show|diff|add|cat-file|blame))\b[^;&|\n]*{ENV_WORD}"
@@ -73,6 +89,12 @@ CHECKS = [
     (
         "This skips or replaces the git hooks.",
         rf"\bgit{ARGS}(?:--no-verify\b|commit\s+(?:[^;&|\n]*\s)?-[a-z]*n[a-z]*(?=\s|$)|-c\s+core\.hooksPath|config\s[^;&|\n]*core\.hooksPath\s+\S)",
+    ),
+    (
+        AUTORUNS,  # checked on the whole command, like CHANGES
+        rf"\b(?:rm|mv|cp|tee|truncate|unlink|ln|chmod|git\s+(?:rm|checkout|restore)|sed\s[^;&|\n]*-i)\b[^;&|\n]*{AUTORUN}"
+        rf"|(?i:\b(?:Remove-Item|del|erase|Move-Item|Copy-Item|Set-Content|Add-Content|Clear-Content|Out-File|New-Item)\b)[^;&|\n]*{AUTORUN}"
+        rf"|>\s*[^\s;&|]*{AUTORUN}",
     ),
     (
         CHANGES,  # checked on the whole command, because echo and cat can write files
@@ -147,9 +169,9 @@ def fetch_reason(command):
     packages = packages_to_check(command)
     if packages is None:
         return FETCHES
-    if is_enterprise():
-        return "Enterprise project: every new package is your decision."
     found = [f"{name} {version}: {', '.join(why)}" for registry, name, version in packages if (why := problems(registry, name, version))]
+    if is_enterprise() and not any(MALWARE in f for f in found):
+        return "Enterprise project: every new package is your decision."
     return f"Unusual package, so you decide. {'; '.join(found)}." if found else None
 
 
@@ -157,8 +179,11 @@ def reads_env(tool, tool_input):
     if "command" in tool_input:  # Bash, PowerShell, Monitor
         return bool(READS_ENV.search(tool_input["command"].replace("\\\n", " ")))
     if tool in ("Read", "Grep"):
-        targets = (tool_input.get(key) or "" for key in ("file_path", "path", "glob"))
-        return any(re.fullmatch(ENV, re.split(r"[/\\]", target)[-1]) for target in targets)
+        targets = [tool_input.get(key) or "" for key in ("file_path", "path", "glob")]
+        return any(
+            re.fullmatch(ENV, re.split(r"[/\\]", target)[-1]) or re.search(rf"(?:^|[/\\]){CREDENTIALS}$", target)
+            for target in targets
+        )
     return False
 
 
@@ -170,14 +195,14 @@ def reason(tool, tool_input):
         name = parts[-1]
         if parts[-2:] == [".cargo", "config.toml"]:
             return "Cargo config: check for release-age or registry changes."
-        if parts[-2:-1] == [".claude"] and re.fullmatch(r"settings(\.local)?\.json", name):
-            return "Claude Code settings: check for permission, hook or plugin changes, also to Airlock itself."
+        if re.search(AUTORUN, "/".join(parts)):
+            return AUTORUNS
         if re.fullmatch(ENV, name):
             return f"{name}: this can overwrite your local secrets."
         return f"{name}: check for dependency, pin, release-age, ignore-list or MCP server changes." if re.fullmatch(FILES, name) else None
     command = tool_input["command"].replace("\\\n", " ")
     runs = without_text(command)
-    why = next((why for why, pattern in CHECKS if re.search(pattern, command if why == CHANGES else runs)), None)
+    why = next((why for why, pattern in CHECKS if re.search(pattern, command if why in (CHANGES, AUTORUNS) else runs)), None)
     return fetch_reason(command.strip()) if why == FETCHES else why
 
 
@@ -188,7 +213,10 @@ def main():
     why = reason(*call)
     if reads_env(*call):
         decision = "deny"
-        why = "Env files hold real secrets and are never read by agents. Use .env.example, or ask the user."
+        why = "Env and credential files hold real secrets and are never read by agents. Use .env.example, or ask the user."
+    elif why and MALWARE in why:
+        decision = "deny"
+        why += " Never install it; tell the user."
     elif not why:
         return
     elif event.get("permission_mode") == "bypassPermissions":

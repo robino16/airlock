@@ -21,6 +21,11 @@ Package control (release age, pins, lock files) applies to every project, side p
 - **Promote the artifact that was tested,** when the setup allows: copy the image by digest from the test registry to the production one. Where it does not, such as one registry per environment in separate networks, recommend the closest option and let the user choose: an approved import step that copies by digest, or a rebuild from the same commit and lock files, with the build ID recorded on both. Do not force it.
 - Do not make releases wait for a vulnerability scan; the scheduled scan covers it ([updates.md](updates.md)). Scan once before the first release. Offer a blocking scan only if the user wants one.
 
+## Agents near production
+
+- **Let agents work in a sandbox or dev container,** such as Claude Code's sandbox or a `.devcontainer`, once the app runs in production. A package or repository that gets past every check then finds no SSH keys, cloud tokens, or production access to steal. Recommend it; the user decides how.
+- **No production credentials on the machine where an agent works.** Deploys use the pipeline's short-lived identity (below), not a developer's keys.
+
 ## Also
 
 - Keep the last good digest for rollback.
