@@ -37,6 +37,10 @@ typeCheckingMode = "strict" # existing projects: start with "standard"
 
 In an existing project, show the number of findings first and let the user choose between fixing them and covering new code only.
 
+## Code that runs on install
+
+A package without a wheel runs its `setup.py` on your machine when uv builds it. Offer `no-build = true` under `[tool.uv]`: uv then installs wheels only. Packages that ship only source fail to install; allow those one at a time with `no-build-package`, after asking. A wheel can still contain a `.pth` file, which Python runs at every start, so the release age, the advisory check, and the vulnerability audit stay necessary.
+
 ## Keeping pip
 
 Pin with hashes and use `pip install --require-hashes`. Check publish dates by hand.

@@ -1,7 +1,7 @@
 """Look up a package without installing it, and pick a version that is old enough.
 
 Usage: python3 package_info.py npm|pypi|cargo <name> [version] [--days 7]
-Exit code 1: no suitable version, or the requested one is too new or withdrawn.
+Exit code 1: no suitable version, the requested one is too new or withdrawn, or the version checked is known malware.
 """
 
 import argparse
@@ -22,9 +22,24 @@ MIN_PROJECT_DAYS = 365  # a young package with big numbers can be a typosquat wi
 TRUSTED = {("npm", "create-next-app"), ("npm", "create-vite")}
 
 
-def get(url):
-    with urlopen(Request(url, headers={"User-Agent": "airlock-package-info"}), timeout=15) as response:
+MALWARE = "KNOWN MALWARE"
+OSV_ECOSYSTEMS = {"npm": "npm", "pypi": "PyPI", "cargo": "crates.io"}
+
+
+def get(url, body=None):
+    headers = {"User-Agent": "airlock-package-info", "Content-Type": "application/json"}
+    data = json.dumps(body).encode() if body else None
+    with urlopen(Request(url, data, headers), timeout=15) as response:
         return json.load(response)
+
+
+def advisories(registry, name, version):
+    """(malware, vulnerabilities): OSV.dev advisory IDs for this exact version. MAL- IDs mark known malware."""
+    query = {"package": {"name": name, "ecosystem": OSV_ECOSYSTEMS[registry]}, "version": version}
+    found = get("https://api.osv.dev/v1/query", query).get("vulns", [])
+    # shortcut: reads the first page only, which holds up to 1,000 advisories
+    malware = [v["id"] for v in found if any(i.startswith("MAL-") for i in [v["id"], *v.get("aliases", [])])]
+    return malware, [v["id"] for v in found if v["id"] not in malware]
 
 
 def when(text):
@@ -78,6 +93,9 @@ def newest(releases, cutoff):
 def problems(registry, name, version):
     """Reasons to ask the user before adding this exact version. Empty: common, old enough, and not withdrawn."""
     try:
+        malware, vulnerable = advisories(registry, name, version)  # first: registries often remove malware
+        if malware:
+            return [f"{MALWARE} ({', '.join(malware)})"]
         releases, _, downloads = REGISTRIES[registry](quote(name, safe="@"))
         published, withdrawn, notes = releases[version]
         weekly = downloads()
@@ -88,6 +106,8 @@ def problems(registry, name, version):
         # which the safety base turns off with "trustedDependencies": []. Anything else asks anyway.
         notes = [note for note in notes if note != "has install scripts"]
     found = list(notes)
+    if vulnerable:
+        found.append(f"known vulnerabilities ({', '.join(vulnerable)})")
     now = datetime.now(timezone.utc)
     if withdrawn:
         found.append("withdrawn by its publisher")
@@ -115,6 +135,8 @@ def main():
 
     now = datetime.now(timezone.utc)
     cutoff = now - timedelta(days=args.days)
+    if args.version and any(MALWARE in p for p in problems(args.registry, args.name, args.version)):
+        sys.exit(f"{args.name} {args.version} is {MALWARE} (OSV.dev). Never install it.")
     try:
         releases, source, downloads = REGISTRIES[args.registry](quote(args.name, safe="@"))
     except (URLError, KeyError, TimeoutError) as error:
@@ -146,8 +168,17 @@ def main():
         print("No releases")
     print(f"Source:           {source or 'not stated'}")
 
+    checked, malware = args.version or choice, []
+    if checked:
+        try:
+            malware, vulnerable = advisories(args.registry, args.name, checked)
+            found = [f"{MALWARE}: {', '.join(malware)}"] * bool(malware) + [f"vulnerable: {', '.join(vulnerable)}"] * bool(vulnerable)
+            print(f"Advisories:       {checked}: {'; '.join(found) or 'none known'} (OSV.dev)")
+        except (OSError, http.client.HTTPException, ValueError, KeyError) as error:
+            print(f"Advisories:       unknown ({error!r}), so ask the user")
+
     published, withdrawn, _ = releases[args.version] if args.version else (cutoff, choice is None, None)
-    sys.exit(int(withdrawn or published > cutoff))
+    sys.exit(int(withdrawn or published > cutoff or bool(malware)))
 
 
 if __name__ == "__main__":

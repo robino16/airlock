@@ -10,7 +10,7 @@ Examples use the default release age of 7 days. Use 3 if the project recorded th
 ## Adding or upgrading a package
 
 1. Use a built-in if one does the job.
-2. Look it up with the script in this skill's folder (`npm`, `pypi`, or `cargo`). It shows the newest version that is old enough, downloads, install scripts, and source. Check the name for typosquatting and that the publisher is genuine.
+2. Look it up with the script in this skill's folder (`npm`, `pypi`, or `cargo`). It shows the newest version that is old enough, downloads, install scripts, source, and known advisories from OSV.dev. A `MAL-` advisory means known malware: never install it, and tell the user. Check the name for typosquatting and that the publisher is genuine.
 
    ```bash
    python3 scripts/package_info.py npm zod --days 7
@@ -23,10 +23,11 @@ Examples use the default release age of 7 days. Use 3 if the project recorded th
    | npm | `npm view <pkg> time deprecated scripts --json`, or `https://registry.npmjs.org/<pkg>` | `https://api.npmjs.org/downloads/point/last-week/<pkg>` |
    | PyPI | `https://pypi.org/pypi/<pkg>/json` (check that the version has a wheel) | `https://pypistats.org/api/packages/<pkg>/recent` |
    | crates.io | `https://crates.io/api/v1/crates/<pkg>` (send a `User-Agent`) | `recent_downloads` there is for 90 days: divide by 13 |
+   | Advisories, all three | `curl -s -X POST https://api.osv.dev/v1/query -d '{"package":{"name":"<pkg>","ecosystem":"npm"},"version":"<version>"}'` (`PyPI`, `crates.io`) | |
 
    The basic guard asks the user about every package command, so give them the facts in the question.
 
-3. Over 7 days old, at least 1 million downloads a week, first released over a year ago, nothing flagged, and not an enterprise project: add it and tell the user. Otherwise ask first, with version, publish date, downloads, the warning, and why a built-in is not enough. Advise against rarely used packages unless there is a strong reason.
+3. Over 7 days old, at least 1 million downloads a week, first released over a year ago, no advisory, nothing flagged, and not an enterprise project: add it and tell the user. Otherwise ask first, with version, publish date, downloads, the warning, and why a built-in is not enough. Advise against rarely used packages unless there is a strong reason.
 4. Make sure the release age is configured (see Config), because the check above does not cover transitive packages. Then add that version: `bun add --exact <pkg>@1.2.3`, `uv add '<pkg>==1.2.3'`, or `cargo add <pkg>@=1.2.3`. Run it as a command of its own: the Airlock guard repeats the check, and asks the user about anything it cannot read.
 5. Review the lock file diff and report the transitive packages that came in.
 

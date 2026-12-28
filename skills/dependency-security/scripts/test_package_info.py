@@ -30,10 +30,11 @@ class NewestTest(unittest.TestCase):
 
 
 class ProblemsTest(unittest.TestCase):
-    def check(self, days=30, weekly=50_000_000, name="x", notes=(), withdrawn=False, first_days=1000):
+    def check(self, days=30, weekly=50_000_000, name="x", notes=(), withdrawn=False, first_days=1000, osv=([], [])):
         now = datetime.now(timezone.utc)
         releases = {"0.1.0": (now - timedelta(days=first_days), False, []), "1.0.0": (now - timedelta(days=days), withdrawn, list(notes))}
-        with mock.patch.object(package_info, "REGISTRIES", {"npm": lambda _: (releases, None, lambda: weekly)}):
+        with mock.patch.object(package_info, "REGISTRIES", {"npm": lambda _: (releases, None, lambda: weekly)}), \
+                mock.patch.object(package_info, "advisories", return_value=osv):
             return problems("npm", name, "1.0.0")
 
     def test_rules(self):
@@ -52,8 +53,27 @@ class ProblemsTest(unittest.TestCase):
         self.assertEqual(self.check(first_days=366, days=30), [])
 
     def test_failed_lookup_is_a_problem(self):
-        with mock.patch.object(package_info, "REGISTRIES", {"npm": mock.Mock(side_effect=OSError("offline"))}):
+        with mock.patch.object(package_info, "REGISTRIES", {"npm": mock.Mock(side_effect=OSError("offline"))}), \
+                mock.patch.object(package_info, "advisories", return_value=([], [])):
             self.assertIn("lookup failed", problems("npm", "x", "1.0.0")[0])
+        with mock.patch.object(package_info, "advisories", side_effect=OSError("osv offline")):
+            self.assertIn("lookup failed", problems("npm", "x", "1.0.0")[0])
+
+    def test_advisories(self):
+        self.assertIn("GHSA-1", self.check(osv=([], ["GHSA-1"]))[0])
+        self.assertEqual(self.check(osv=(["MAL-1"], [])), ["KNOWN MALWARE (MAL-1)"])
+        # Registries remove malware, so a failed registry lookup must not hide it
+        with mock.patch.object(package_info, "REGISTRIES", {"npm": mock.Mock(side_effect=OSError("404"))}), \
+                mock.patch.object(package_info, "advisories", return_value=(["MAL-1"], [])):
+            self.assertIn("KNOWN MALWARE", problems("npm", "x", "1.0.0")[0])
+
+    def test_reads_osv_ids(self):
+        found = {"vulns": [{"id": "MAL-2025-1"}, {"id": "GHSA-a", "aliases": ["MAL-2025-2"]}, {"id": "GHSA-b", "aliases": ["CVE-1"]}]}
+        with mock.patch.object(package_info, "get", return_value=found) as get:
+            self.assertEqual(package_info.advisories("pypi", "x", "1.0"), (["MAL-2025-1", "GHSA-a"], ["GHSA-b"]))
+            self.assertEqual(get.call_args.args[1]["package"]["ecosystem"], "PyPI")
+        with mock.patch.object(package_info, "get", return_value={}):
+            self.assertEqual(package_info.advisories("cargo", "x", "1.0.0"), ([], []))
 
 
 if __name__ == "__main__":

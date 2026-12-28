@@ -83,7 +83,7 @@ For one recommendation or request at a time, now or months later. If the safety 
 
 1. Read only the guide for this part, and only ask what it leaves open:
    - Languages, linters, audits, type checks, and migrations: [javascript.md](references/javascript.md), [python.md](references/python.md), [rust.md](references/rust.md), [azure-functions.md](references/azure-functions.md)
-   - [editors.md](references/editors.md), [secrets-and-hooks.md](references/secrets-and-hooks.md), [docker.md](references/docker.md), [updates.md](references/updates.md) (scans, updates, package inventory), [release.md](references/release.md)
+   - [editors.md](references/editors.md), [secrets-and-hooks.md](references/secrets-and-hooks.md), [docker.md](references/docker.md), [updates.md](references/updates.md) (scans, updates, registry proxy or malware firewall, package inventory), [release.md](references/release.md) (environments, approvals, agent sandbox)
 2. Show the plan: files, packages with version and publish date, and what could break. Wait for a yes. Commit only if asked.
 3. Run the existing tests before and after, to tell old failures from new ones. List findings in existing code and ask what to fix; do not hide or mass-fix them.
 4. Update the README commands and the recorded choices, and add an ADR if the project keeps them. Report what was not run and what the user must do by hand.
