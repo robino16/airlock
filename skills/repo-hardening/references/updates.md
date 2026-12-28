@@ -4,7 +4,7 @@
 
 Recommend this, and let the user choose something stricter or looser:
 
-| Where | Packages (`pip-audit`, `bun audit`) | Image (Trivy) | Secrets (Gitleaks) |
+| Where | Packages (`uv audit`, `bun audit`) | Image (Trivy) | Secrets (Gitleaks) |
 |---|---|---|---|
 | Pull request, no dependency files changed | Warn | No | Its own commits, blocks |
 | Pull request, manifest or lock file changed | Production packages block, dev packages warn | No | Its own commits, blocks |
@@ -13,7 +13,7 @@ Recommend this, and let the user choose something stricter or looser:
 
 Why: a finding in unchanged packages is usually in production already. Blocking a bug fix does not remove it, and Trivy is slow. The exceptions are the first release, where nothing is live yet, and a new base image: run the scheduled scan by hand for those.
 
-- **Known malware always blocks,** also in dev packages and unchanged code, because it runs on developer machines and in the pipeline. `bun audit` marks it as CWE-506. The template does not check Python for this: PyPI removes malicious releases, and `pip-audit` does not label them.
+- **Known malware always blocks,** also in dev packages and unchanged code, because it runs on developer machines and in the pipeline. `bun audit` marks it as CWE-506. The template does not check Python for this: PyPI removes malicious releases, and `pip-audit` does not label them. `uv audit` also reports "adverse project statuses" (PEP 792, such as a quarantined project); check whether that output should block before relying on it.
 - **Without a scheduled scan, warnings are all there is.** If the user declines it, say so.
 - **Alerts must reach someone.** The GitHub template opens an issue. In Azure DevOps the user adds a notification subscription. Ask who should get them.
 - The schedule runs only from the default branch, so it starts after the merge. GitHub pauses schedules in public repositories after 60 days without activity.

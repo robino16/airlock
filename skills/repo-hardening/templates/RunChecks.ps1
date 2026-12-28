@@ -49,20 +49,24 @@ function CheckIfChanged([string] $Name, [scriptblock] $Command) {
     if ($LASTEXITCODE -eq 0) { Warn $Name $Command } else { Check $Name $Command }
 }
 
-function AuditPython([string] $Groups) {
-    $requirements = New-TempPath
-    try {
-        uv export --quiet --locked $Groups --no-emit-project --output-file $requirements
-        if ($LASTEXITCODE -eq 0) { uv run --locked pip-audit --require-hashes --disable-pip -r $requirements }
-    }
-    finally { Remove-Item $requirements -ErrorAction SilentlyContinue }
+# uv audit is a preview feature. The pipelines pin uv, so it changes only when you upgrade uv.
+function AuditPython([string[]] $Groups) {
+    uv audit --preview-features audit-command --locked @Groups
 }
+
+# To keep pip-audit instead, use this body (a pinned dev dependency):
+#   $requirements = New-TempPath
+#   try {
+#       uv export --quiet --locked @Groups --no-emit-project --output-file $requirements
+#       if ($LASTEXITCODE -eq 0) { uv run --locked pip-audit --require-hashes --disable-pip -r $requirements }
+#   }
+#   finally { Remove-Item $requirements -ErrorAction SilentlyContinue }
 
 # $Run is Check or CheckIfChanged
 function AuditBackend([string] $Run) {
     Set-Location (Join-Path $Root $BackendDir) -ErrorAction Stop
     & $Run 'Python vulnerabilities, production' { AuditPython '--no-default-groups' }
-    Warn 'Python vulnerabilities, with dev packages' { AuditPython '--all-groups' }
+    Warn 'Python vulnerabilities, with dev packages' { AuditPython @() } # default groups, dev included
 }
 
 function AuditFrontend([string] $Run) {
@@ -84,7 +88,8 @@ function Backend {
     Check 'Ruff lint' { uv run --no-sync ruff check . }
     Check 'Ruff format' { uv run --no-sync ruff format --check . }
     Check 'Pyright' { uv run --no-sync pyright }
-    Check 'Bandit' { uv run --no-sync bandit --quiet -c pyproject.toml -r src }
+    # From the root: bandit passes silently on a missing folder. [tool.bandit] exclude_dirs keeps .venv out.
+    Check 'Bandit' { uv run --no-sync bandit --quiet -c pyproject.toml -r . }
     Check 'Python tests' { uv run --no-sync pytest }
     AuditBackend 'CheckIfChanged'
 }

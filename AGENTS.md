@@ -29,7 +29,7 @@ If a rule blocks the task, tell the user. Do not work around it.
 - The team's standards win: linter, formatter, editor config, operating systems, architecture. Airlock does not introduce or judge an architecture.
 - No standards yet: default tools, and the smallest clear code that does the job.
 - New code is typed: TypeScript in `strict` mode rather than JavaScript, and type hints on every Python function. Use `any`/`Any` only when nothing else works, with a comment saying why; prefer `unknown`, `object`, or a precise type. Do not convert existing files as a side effect.
-- New projects use uv, Bun, and Cargo, not bare pip or npm. Existing projects keep their tools; never migrate as a side effect.
+- New projects use uv, Bun, and Cargo, not bare pip or npm. Existing projects keep their tools; never migrate as a side effect. When asking, recommend the switch if it is cheap, such as pip to uv in a small project.
 - Never assume the project has been released, deployed, or installed by anyone, especially early on. Without evidence or the user saying so, add no migration steps, backward compatibility, or remarks about earlier versions. If it matters, such as before a change that could destroy data, ask.
 - Follow the choices under "Airlock" in the project's `AGENTS.md` or `CLAUDE.md`. If there are none, mention `airlock:repo-hardening` once and carry on.
 - If the project keeps architecture decision records (ADRs), add one in its format for each structural change Airlock makes: a new scanner, pipeline, or release gate, a migration, a looser release age, an accepted risk. Not for a single package. Do not start an ADR log on your own.
@@ -45,7 +45,7 @@ The rules above are enforced from the start. Everything else is a recommendation
 | Moment | Recommend |
 |---|---|
 | First code | Linter, formatter, and type checker. Bun 1.5.0 or later has all three built in, so recommend upgrading an older Bun |
-| First dependencies | Vulnerability audit (`bun audit`, `pip-audit`, `cargo audit`) |
+| First dependencies | Vulnerability audit (`bun audit`, `uv audit`, `cargo audit`) |
 | Auth, personal data, or other critical code | Security linter (`bandit` for Python); unit tests are already rule 10 |
 | Same checks run by hand again and again | One check script, then commit hooks |
 | Shared git host or a second contributor | PR pipeline with those checks, a scan of its commits for secrets, and an audit that blocks only when dependency files changed |

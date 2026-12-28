@@ -18,9 +18,9 @@
 Pinned dev dependencies, each recommended on its own when it fits:
 
 - `ruff`: ask before removing black, flake8, or isort.
-- `pip-audit`: uv's built-in `uv audit` is an alternative with one package fewer.
-- `bandit`: needs a `[tool.bandit]` section. Skip findings per line, with a reason.
-- `pyright`: the PyPI package downloads code from npm when it runs, outside uv's release age. Say so first. If the repository uses Bun, install it there instead.
+- `uv audit`: the default, built into uv, no package to add. It is a preview feature, so the templates pass `--preview-features audit-command`, and the pinned uv in the pipelines keeps it from changing until uv is upgraded. It has no `--all-groups`, so the dev warning covers only the default groups; add other groups to `default-groups` in `[tool.uv]` if they matter. Keep `pip-audit` if the project already uses it or the user prefers it (the commented body in the templates), and with pip: `pip-audit -r requirements.txt`.
+- `bandit`: needs a `[tool.bandit]` section with `exclude_dirs = [".venv", "tests"]`, since the templates scan from the project root. Without it, bandit scans every installed package; with a narrower `-r` path, a wrong folder passes silently. Skip findings per line, with a reason.
+- `pyright`: pin the exact version wherever it runs. If the repository has a `package.json`, add `pyright` there as an exact dev dependency, so the lock file and release age cover it, and run it from that folder with `bun x --no-install pyright -p <backend dir>`. Otherwise pin the PyPI `pyright` package: it downloads the npm package of the same version on first run, outside `uv.lock` and its hashes. Say so first. Without Node it also downloads Node; `pyright[nodejs]` uses a wheel instead.
 
 ## Type hints
 
