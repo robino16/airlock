@@ -39,6 +39,6 @@ Bun 1.5.0 or later is recommended, not required: `bun lint`, `bun fmt`, and `bun
 
 ## Keeping npm or pnpm
 
-**pnpm:** use the `pnpm-workspace.yaml` from `airlock:dependency-security`. The check script uses `pnpm install --frozen-lockfile`, the project's scripts, and `pnpm audit` (`--prod` for production). The template's malware check reads `bun audit`; with pnpm, rely on the release age and the scheduled scan, and say so.
+**pnpm:** use the `pnpm-workspace.yaml` from `airlock:dependency-security`. The pipeline and check script use `pnpm install --frozen-lockfile`, the project's scripts, and `pnpm audit` (`--prod` for production). The template's malware check reads `bun audit`; with pnpm, rely on the release age and the scheduled scan, and say so.
 
-**npm:** use the `.npmrc` from `airlock:dependency-security`. Offer `ignore-scripts=true`, which also skips the project's own pre and post scripts. The check script uses `npm ci`, the project's scripts, and `npm audit` (`--omit=dev` for production). Its `--json` output marks known malware with CWE-506 too.
+**npm:** use the `.npmrc` from `airlock:dependency-security`. Offer `ignore-scripts=true`, which also skips the project's own pre and post scripts. The pipeline and check script use `npm ci`, the project's scripts, and `npm audit` (`--omit=dev` for production). Its `--json` output marks known malware with CWE-506 too.

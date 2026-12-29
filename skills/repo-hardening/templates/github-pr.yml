@@ -1,4 +1,7 @@
+# The gate for main: blocks bad pull requests. It runs its own steps and does not call the local check script.
 # For separate pipelines, put each job in its own file.
+# Known vulnerabilities block only when the pull request changes dependency files, and warn otherwise.
+# Known malware always blocks, also in dev packages: it runs on developer machines and here.
 name: Checks
 
 on:
@@ -15,10 +18,16 @@ jobs:
         with:
           fetch-depth: 0 # to find every commit in the pull request
           persist-credentials: false
-      - run: ./scripts/run-checks.sh secrets HEAD^1 # only the commits in this pull request
+      - name: Secrets in the commits of this pull request
+        run: >-
+          docker run --rm -v "$PWD:/repo:ro" -w /repo ghcr.io/gitleaks/gitleaks:<VERSION>@sha256:<DIGEST>
+          git --redact --verbose --log-opts=HEAD^1..HEAD .
 
   backend:
     runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: <BACKEND_DIR>
     steps:
       - uses: actions/checkout@<COMMIT_SHA> # <TAG>
         with:
@@ -27,10 +36,28 @@ jobs:
       - uses: astral-sh/setup-uv@<COMMIT_SHA> # <TAG>
         with:
           version: "<UV_VERSION>"
-      - run: ./scripts/run-checks.sh backend HEAD^1
+      - run: uv sync --locked # fails if uv.lock is out of date
+      - run: uv pip check
+      - run: uv run --no-sync ruff check .
+      - run: uv run --no-sync ruff format --check .
+      - run: uv run --no-sync pyright
+      # From the root: bandit passes silently on a missing folder. [tool.bandit] exclude_dirs keeps .venv out.
+      - run: uv run --no-sync bandit --quiet -c pyproject.toml -r .
+      - run: uv run --no-sync pytest
+      - name: Python vulnerabilities, production
+        run: |
+          uv audit --preview-features audit-command --locked --no-default-groups && exit 0
+          # Lock files count too: an update can change only those. If git cannot compare, this blocks.
+          git -C "$GITHUB_WORKSPACE" diff --quiet HEAD^1 -- '*package.json' '*pyproject.toml' '*.lock' '*package-lock.json' || exit 1
+          echo "::warning::Known vulnerabilities in unchanged Python packages: see the log"
+      - name: Python vulnerabilities, with dev packages
+        run: uv audit --preview-features audit-command --locked || echo "::warning::Known vulnerabilities in Python dev packages"
 
   frontend:
     runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: <FRONTEND_DIR>
     steps:
       - uses: actions/checkout@<COMMIT_SHA> # <TAG>
         with:
@@ -39,4 +66,18 @@ jobs:
       - uses: oven-sh/setup-bun@<COMMIT_SHA> # <TAG>
         with:
           bun-version: "<BUN_VERSION>"
-      - run: ./scripts/run-checks.sh frontend HEAD^1
+      - run: bun ci # fails if bun.lock is out of date
+      - run: bun lint
+      - run: bun fmt --check
+      - run: bun check
+      - run: bun test
+      - run: bun run build
+      - name: Known malware in packages
+        run: "! bun audit --json | grep -q CWE-506" # embedded malicious code
+      - name: Frontend vulnerabilities, production
+        run: |
+          bun audit --production && exit 0
+          git -C "$GITHUB_WORKSPACE" diff --quiet HEAD^1 -- '*package.json' '*pyproject.toml' '*.lock' '*package-lock.json' || exit 1
+          echo "::warning::Known vulnerabilities in unchanged frontend packages: see the log"
+      - name: Frontend vulnerabilities, with dev packages
+        run: bun audit || echo "::warning::Known vulnerabilities in frontend dev packages"

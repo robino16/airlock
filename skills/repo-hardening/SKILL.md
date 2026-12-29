@@ -7,6 +7,10 @@ description: Airlock setup. Puts the safety base and rules in a repository, then
 
 Setup puts the safety base in place and nothing else. Tools, pipelines, and migrations are recommendations: the user picks them one at a time, now or later. Extend existing files rather than adding new ones.
 
+**Existing code:** follow its patterns and make the smallest change that adds the safety. Extend an existing pipeline, script, or hook step by step; never rewrite it or reshape it to match a template.
+
+**Templates and code in the guides are references:** examples and defaults for a project that has nothing yet. They show what a check must do, not how to structure, name, or format it. In existing code, write it the project's way and take only the steps that are needed.
+
 If the user asked for one part, such as a PR pipeline or deployment, go straight to "Add a part".
 
 ## 1. Inspect (change nothing)
@@ -55,7 +59,7 @@ In `AGENTS.md`, which every agent reads (Claude Code, Copilot, opencode). Create
 - Prefer built-ins. Packages over 7 days old, with at least 1 million downloads a week and a first release over a year ago, may be added; look these up first. Ask about all others. <Enterprise: "Ask about every new package." instead>
 - Minimum release age: 7 days. Pin exact versions. Never delete or regenerate a lock file without asking.
 - Never read `.env` files; keep `.env.example` complete.
-- Unit test auth, permissions, encryption, and personal data, including what must be refused.
+- Follow the project's existing patterns. Airlock changes stay small; anything beyond packages and outbound requests is a recommendation, asked about first.
 - Send HTTP requests only through <wrapper>, which checks the host and https and logs each request. <none yet: "Add one with the first request.">
 - Recommend the next Airlock check when its moment comes, one at a time, and ask before adding it. For a PR pipeline, Dockerfile, or deployment, use the `airlock:repo-hardening` skill.
 
@@ -98,10 +102,17 @@ For one recommendation or request at a time, now or months later. If the safety 
 
 Templates: [run-checks.sh](templates/run-checks.sh), [RunChecks.ps1](templates/RunChecks.ps1), [github-pr.yml](templates/github-pr.yml), [azure-pr.yml](templates/azure-pr.yml), [github-scheduled-vuln-scan.yml](templates/github-scheduled-vuln-scan.yml), [azure-scheduled-vuln-scan.yml](templates/azure-scheduled-vuln-scan.yml). When and where to scan: [updates.md](references/updates.md).
 
-- Include only checks the project has. Recommend a missing one separately, and add it to the script when accepted.
-- The pipeline calls the script, so that local and PR checks stay the same.
+Two different jobs:
+
+- **The PR pipeline is the gate.** It decides what reaches `main`: secret scan of the pull request's commits, install from the lock file, lint, format check, types, security linter, tests, build, and the audits. It runs its own steps and never calls the local check script.
+- **The check script is a quick local check** before a pull request: install from the lock file, format, lint, types, unit tests, build, audit. Keep it small and fast. Only tools already installed from the lock files; nothing that downloads at run time, and no Docker. Secret scans, image scans, and other slow checks stay in the pipeline. It does not have to run every pipeline step.
+- **Secret scan as a commit hook:** ask, as its own question; never add it to the check script ([secrets-and-hooks.md](references/secrets-and-hooks.md)).
+
+Then:
+
+- Include only checks the project has. Recommend a missing one separately, and add it when accepted: to the pipeline, and to the script only if it is fast.
 - Bash or PowerShell by operating system, both for a mixed team.
-- Use the existing scripts folder. If there is none, ask: `scripts/` · Repository root · Don't create scripts (then put the commands in the pipeline).
+- Use the existing scripts folder. If there is none, ask: `scripts/` · Repository root · No local script.
 
 Look up every `<PLACEHOLDER>`, never from memory: newest stable release past the minimum age.
 

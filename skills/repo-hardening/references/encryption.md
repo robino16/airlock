@@ -53,4 +53,4 @@ def decrypt(user: AuthenticatedUser, record_id: str, blob: bytes) -> bytes:
 
 ## Tests
 
-Encryption is critical code (rule 10). Test what must be refused: user B cannot decrypt user A's record, a ciphertext moved to another record fails, a changed byte fails, and a missing DEK raises an error.
+Encryption is critical code: recommend tests, in the project's test setup, for what must be refused: user B cannot decrypt user A's record, a ciphertext moved to another record fails, a changed byte fails, and a missing DEK raises an error.

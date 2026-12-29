@@ -1,6 +1,6 @@
 {
   "name": "airlock",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Supply chain and release security for any repository: package checks before anything is added, minimum release age, pinning, guided setup, and security review",
   "license": "MIT",
   "author": { "name": "robino16" }

@@ -10,7 +10,7 @@ Copy `bunfig.toml` with the lock file, install from the lock file, and run as no
 
 ## Trivy
 
-Scan on a schedule, not in pull requests or releases, unless the user wants that ([updates.md](updates.md)). The scan is `run-checks.sh image <name>`.
+Scan on a schedule, not in pull requests or releases, unless the user wants that ([updates.md](updates.md)). The scan is the `image` job in the scheduled scan templates.
 
 - **Digest only, and no `trivy-action`:** attackers replaced Trivy releases and most action tags with malware in March 2026 ([advisory](https://github.com/aquasecurity/trivy/security/advisories/GHSA-69fq-xp46-6x23)).
 - **No Docker socket:** the template scans a saved archive instead.

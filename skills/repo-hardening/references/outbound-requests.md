@@ -29,7 +29,7 @@ Use the shape that fits the project: a function in a script, a client class in a
 
 ## Python
 
-Copy [outbound.py](../templates/outbound.py). It uses only the standard library, so it also fits a one-file script, and the tests in [test_outbound.py](../test_outbound.py) cover what it must refuse. Copy those tests into the project too.
+With no request code yet, start from [outbound.py](../templates/outbound.py). It uses only the standard library, so it also fits a one-file script, and [test_outbound.py](../test_outbound.py) shows what it must refuse; recommend those tests too.
 
 If the project uses `requests` or `httpx`, keep its client and put the same check in front of it:
 
