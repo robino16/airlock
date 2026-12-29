@@ -63,7 +63,21 @@ Only when a version in use has a known vulnerability and the version fixing it i
 
 ## Ignoring a vulnerability
 
-Ask first, and only if there is no fix or the project is not affected. One ID at a time, with a reason and a date to look again: `uv audit --ignore-until-fixed <ID>` (or `--ignore`), `pip-audit --ignore-vuln <ID>`, `bun audit --ignore=<ID>`, `cargo audit --ignore <ID>`, or `.trivyignore`.
+Prefer, in order: upgrade, override the version (for a transitive package), patch or work around it, and only then ignore. Ignore only when there is no fix, the project is not affected, or the fix cannot be installed, such as a package a managed platform like Fabric or Databricks ships and the app cannot replace.
+
+Ask first. One ID at a time, with a reason and a date to look again: `uv audit --ignore-until-fixed <ID>` (or `--ignore`), `pip-audit --ignore-vuln <ID>`, `bun audit --ignore=<ID>`, `cargo audit --ignore <ID>`, or `.trivyignore`.
+
+Record every ignored ID in one place: `KNOWN_VULNERABILITIES.md` at the root, or where the project already keeps accepted risks, such as its ADRs. The ignore's comment points there.
+
+```markdown
+# Known vulnerabilities
+
+| ID | Package and version | Why it stays | Affected? | Mitigation | Look again |
+|---|---|---|---|---|---|
+| GHSA-xxxx-xxxx-xxxx | cryptography 41.0.7 | Shipped by Fabric runtime 1.3; replacing it breaks Spark | No: the app does not use the affected API | None needed | Next runtime, or 2027-03-01 |
+```
+
+Remove the row and the ignore together when the fix is in.
 
 ## Config
 

@@ -1,6 +1,6 @@
 ---
 name: repo-hardening
-description: Airlock setup. Puts the safety base and rules in a repository, then adds one part at a time when the user wants it - npm to Bun or pnpm and pip to uv migration, PR pipelines (GitHub Actions or Azure DevOps), check scripts, vulnerability and secret scanning, git hooks, .env protection, pinned Docker images and controlled releases. Use when the user asks to set up, secure or harden a repository, to migrate to Bun, pnpm or uv, or to create or change a PR pipeline, Dockerfile or deployment.
+description: Airlock setup. Puts the safety base and rules in a repository, then adds one part at a time when the user wants it - outbound request wrappers with a host allow-list and request log, rate limiting, npm to Bun or pnpm and pip to uv migration, PR pipelines (GitHub Actions or Azure DevOps), check scripts, vulnerability and secret scanning, git hooks, .env protection, pinned Docker images and controlled releases. Use when the user asks to set up, secure or harden a repository, to migrate to Bun, pnpm or uv, or to create or change a PR pipeline, Dockerfile or deployment.
 ---
 
 # Set up Airlock in a repository
@@ -11,12 +11,13 @@ If the user asked for one part, such as a PR pipeline or deployment, go straight
 
 ## 1. Inspect (change nothing)
 
-- Languages, manifests, lock files, frontend and backend folders, runtimes, Azure Function Apps (`host.json`)
+- Languages, manifests, lock files, frontend and backend folders, runtimes, Azure Function Apps (`host.json`), managed platforms such as Fabric, Databricks, or Synapse (notebooks, a wheel built for Spark)
 - Team standards: linter, formatter, `.editorconfig`, `.vscode/`, line endings, architecture, ADRs (`adr/`, `docs/adr/`, `docs/decisions/`)
 - Editors in use (`.vscode/`, `.zed/`, `.idea/`, `*.sln`)
 - Solo or team; Windows, Linux, or macOS
 - Git host, pipelines, Dockerfiles, hooks, scripts, how releases reach production
 - Tests, and whether critical code has any (auth, permissions, encryption, personal data)
+- Outbound requests: a wrapper or client, a host allow-list, https checks, request logging, or direct `requests`/`fetch` calls; rate limiting on endpoints others can reach
 - MCP servers and plugins in the project (`.mcp.json`, `.claude/settings.json`), and whether they are pinned
 - Env files by name only, and whether git tracks any
 - Recorded Airlock choices, installed `uv`/`bun`/`cargo` versions, uncommitted changes (ask before going on)
@@ -55,11 +56,13 @@ In `AGENTS.md`, which every agent reads (Claude Code, Copilot, opencode). Create
 - Minimum release age: 7 days. Pin exact versions. Never delete or regenerate a lock file without asking.
 - Never read `.env` files; keep `.env.example` complete.
 - Unit test auth, permissions, encryption, and personal data, including what must be refused.
+- Send HTTP requests only through <wrapper>, which checks the host and https and logs each request. <none yet: "Add one with the first request.">
 - Recommend the next Airlock check when its moment comes, one at a time, and ask before adding it. For a PR pipeline, Dockerfile, or deployment, use the `airlock:repo-hardening` skill.
 
 Size: production app
 Standards: <linter, formatter, architecture, operating systems, editors>
 In place: safety base, ruff
+Outbound: app/outbound.py (ALLOWED_HOSTS from env)
 Declined: move to Bun (<date>, <reason>)
 ```
 
@@ -82,8 +85,9 @@ End with a short summary: what changed, what to do by hand, and what comes later
 For one recommendation or request at a time, now or months later. If the safety base is missing, offer it first.
 
 1. Read only the guide for this part, and only ask what it leaves open:
-   - Languages, linters, audits, type checks, and migrations: [javascript.md](references/javascript.md), [python.md](references/python.md), [rust.md](references/rust.md), [azure-functions.md](references/azure-functions.md)
+   - Languages, linters, audits, type checks, and migrations: [javascript.md](references/javascript.md), [python.md](references/python.md), [rust.md](references/rust.md), [azure-functions.md](references/azure-functions.md), [managed-platforms.md](references/managed-platforms.md) (Fabric, Databricks, Spark: preinstalled packages, validating a wheel)
    - [editors.md](references/editors.md), [secrets-and-hooks.md](references/secrets-and-hooks.md), [docker.md](references/docker.md), [updates.md](references/updates.md) (scans, updates, registry proxy or malware firewall, package inventory), [release.md](references/release.md) (environments, approvals, agent sandbox)
+   - [outbound-requests.md](references/outbound-requests.md) (host allow-list, https, request log), [rate-limiting.md](references/rate-limiting.md), [error-handling.md](references/error-handling.md), [encryption.md](references/encryption.md) (envelope encryption of user data)
 2. Show the plan: files, packages with version and publish date, and what could break. Wait for a yes. Commit only if asked.
 3. Run the existing tests before and after, to tell old failures from new ones. List findings in existing code and ask what to fix; do not hide or mass-fix them.
 4. Update the README commands and the recorded choices, and add an ADR if the project keeps them. Report what was not run and what the user must do by hand.

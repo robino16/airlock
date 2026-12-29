@@ -9,6 +9,7 @@ It is built as a Claude Code plugin, where a guard enforces the rules. The rules
 - **Checks packages before they are added:** at least 7 days old, widely used, no known advisory, and pinned to an exact version. Known malware is refused. You decide on anything unusual.
 - **Protects** lock files, `.env` files, and credentials such as SSH keys and cloud tokens from being read by agents.
 - **Asks before anything that runs code by itself is changed:** agent hooks, MCP configs, editor tasks, git hooks, and CI workflows. The review skill checks these in a repository before you trust it.
+- **Checks what the app sends out:** its HTTP requests go through one wrapper that allows only listed hosts, requires https, and logs each request with secrets masked. The agent's own web searches are not limited.
 - **Recommends the next step when it fits,** one at a time: a linter with the first code, PR checks when others join, scheduled vulnerability scans that do not slow down releases, and release control with the first deployment.
 
 ## Install
@@ -173,6 +174,7 @@ Found a way past the guard that is not listed under Limits? Please report it pri
 python3 hooks/test_guard.py
 python3 skills/dependency-security/scripts/test_package_info.py
 python3 skills/repo-hardening/test_templates.py
+python3 skills/repo-hardening/test_outbound.py
 claude plugin validate .
 ```
 
