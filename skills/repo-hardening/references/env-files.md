@@ -25,7 +25,7 @@ If `git ls-files` shows a real env file, have the user revoke its secrets, and a
 }
 ```
 
-These rules work without Python. They stop the Read tool only, not shell commands.
+These rules work without Python. Claude Code also applies them to files named in shell commands, so never add a wildcard such as `Read(.env.*)` or `Read(./.env.*)`: it blocks `cat .env.example` too. If an agent cannot read `.env.example`, look for such a rule in `.claude/settings.local.json` and `~/.claude/settings.json`.
 
 **`.copilotignore`**, always, with the same lines, even if the user only uses Claude Code and even in an empty folder: teammates and editors often run GitHub Copilot. Skip it only if the user says they do not want it. Tell the user that GitHub does not document this file. The documented way is content exclusion under the repository's Settings > Copilot (Business or Enterprise, organization-owned repositories):
 
