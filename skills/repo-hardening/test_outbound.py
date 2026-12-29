@@ -92,8 +92,9 @@ class SafeRequest(unittest.TestCase):
     def test_refuses_redirect_to_other_host_or_http(self):
         allowed = LOCAL | {"api.example.com"}
         for path in ("/outside", "/plain"):  # evil.example, then http://api.example.com
-            with self.assertRaises(outbound.BlockedRequest):
+            with self.assertLogs(outbound.log, "WARNING") as logs, self.assertRaises(outbound.BlockedRequest):
                 outbound.safe_request("GET", self.base + path, allowed=allowed)
+            self.assertIn("blocked redirect", logs.output[-1])
 
     def test_refuses_before_sending(self):
         with self.assertLogs(outbound.log, "WARNING") as logs, self.assertRaises(outbound.BlockedRequest):

@@ -21,7 +21,7 @@ The fix belongs to the platform. Prefer, in order: a newer runtime version that 
    # validate-wheel.sh: run after building the wheel into dist/
    set -euo pipefail
    docker run --rm -v "$PWD:/src:ro" -w /src python:<PYTHON_VERSION>@sha256:<DIGEST> sh -c '
-     pip install --quiet --constraint platform/<RUNTIME>.txt dist/*.whl &&
+     pip install --quiet --only-binary :all: --constraint platform/<RUNTIME>.txt dist/*.whl &&
      pip check &&
      python -c "import <your_package>"'
    ```

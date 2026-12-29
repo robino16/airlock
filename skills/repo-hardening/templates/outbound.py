@@ -56,7 +56,11 @@ class _CheckRedirects(urllib.request.HTTPRedirectHandler):
         self.ref, self.allowed, self.secrets = ref, allowed, secrets
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: ANN001, ANN201 - urllib's signature
-        check_url(newurl, self.allowed)
+        try:
+            check_url(newurl, self.allowed)
+        except BlockedRequest as error:
+            log.warning("[%s] blocked redirect to %s: %s", self.ref, shown(newurl, self.secrets), error)
+            raise
         log.info("[%s] -> %s (redirect %s)", self.ref, shown(newurl, self.secrets), code)
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
