@@ -26,6 +26,7 @@ jobs:
           "$python" hooks/test_guard.py
           "$python" skills/dependency-security/scripts/test_package_info.py
           "$python" skills/repo-hardening/test_templates.py
+          "$python" skills/repo-hardening/test_outbound.py
           bash -n skills/repo-hardening/templates/run-checks.sh
       - name: PowerShell template parses
         shell: pwsh
