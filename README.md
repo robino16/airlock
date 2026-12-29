@@ -4,7 +4,7 @@
 
 Airlock gives coding agents a secure baseline. It keeps supply chain attacks out, and helps a project get ready for production, from first commit to release. It works with Bun, pnpm, npm, uv, and Cargo, adapts to your team's tools and standards, and has no dependencies.
 
-It is built as a Claude Code plugin, where a guard enforces the rules. The rules and skills are plain Markdown and work with any coding agent, such as OpenCode, GitHub Copilot, or Codex: see [Other coding agents](#other-coding-agents).
+It is built as a Claude Code plugin: the agent follows the rules and skills, and a guard enforces the riskiest ones, with optional package questions. The rules and skills are plain Markdown and work with any coding agent, such as OpenCode, GitHub Copilot, or Codex: see [Other coding agents](#other-coding-agents).
 
 - **Checks packages before they are added:** at least 7 days old, widely used, no known advisory, and pinned to an exact version. Known malware is refused. You decide on anything unusual.
 - **Protects** lock files, `.env` files, and credentials such as SSH keys and cloud tokens from being read by agents.
@@ -19,7 +19,7 @@ You need:
 - Claude Code 2.1.324 or later
 - Git for Windows, if you use Windows
 
-**Python is optional, but recommended.** Without it, a basic guard in bash enforces the same rules, but it cannot look packages up, so it asks you about every package command. With Python 3.8 or later, the full guard looks packages up and adds common, old-enough ones without asking. It uses the Python on your PATH, or one from uv (`uv python install`), so you do not need a global Python and never write any. Airlock says which guard runs when a session starts.
+**Python is optional, but recommended.** With Python 3.8 or later, the agent looks packages up with a script, and the guard adds common, old-enough ones without asking. Without it, the agent looks them up with `curl`, and a basic guard in bash asks you about every package command. It uses the Python on your PATH, or one from uv (`uv python install`), so you do not need a global Python and never write any. Airlock says which guard runs when a session starts.
 
 Airlock is installed per repository. In your project folder:
 
@@ -70,11 +70,32 @@ claude plugin uninstall airlock@robino16 --scope project
 
 The Airlock section in your `AGENTS.md` or `CLAUDE.md`, and settings such as the release age, stay until you delete them.
 
+### The guard
+
+The guard is a Claude Code hook. Part of it is always on, and the package questions are optional.
+
+**Always on.** These are rare and easy to read, and they are what a prompt injection goes for:
+
+- Refused: reading `.env` and credential files, and installing a version known to be malware.
+- Asked: changes to agent settings, hooks, MCP servers, editor tasks, and CI workflows; skipping git hooks; scripts piped from the internet; overriding the release age; overwriting a `.env` file.
+
+**Optional: package questions.** Claude Code asks before package commands and before edits to manifests, lock files, and release-age config. Off by default, because the rules already tell the agent to check packages, and Claude Code asks about commands anyway unless you allow them. Recommended once a project runs in production, or if you use auto mode or allow package commands. On by default for projects marked `Size: enterprise`.
+
+Turn it on, or off, in `~/.claude/settings.json` for yourself, or in the project's `.claude/settings.json` for the team, then restart Claude Code:
+
+```json
+{ "env": { "AIRLOCK_GUARD": "on" } }
+```
+
+Use `"off"` to turn it off, also in an enterprise project. Remove the line to go back to the default. Changing these settings files is always asked about, so an agent cannot switch it off quietly.
+
+Each question starts with what it is about, such as `Package change:`, and ends with the part of the command that triggered it. The guard reads command text, so a package added inside a longer script gets a general question instead of a looked-up answer. The rules tell the agent to run each package change as one plain command, so most questions stay short.
+
 ### Other coding agents
 
 1. Merge [`AGENTS.md`](AGENTS.md) into your project's `AGENTS.md`, which most agents read.
 2. Copy the [`skills`](skills) folder to where your agent loads skills (`SKILL.md` folders). If it has no skills, the rules still work, and the agent can read a skill file when the rules name it.
-3. Set the release age on each machine ([below](#set-the-release-age-on-your-machine)). Without the Claude Code guard, nothing stops an agent that ignores the rules, but the package managers themselves still refuse versions that are too new.
+3. Set the release age on each machine ([below](#set-the-release-age-on-your-machine)). Without a guard, nothing stops an agent that ignores the rules, but the package managers themselves still refuse versions that are too new.
 
 The skill names are distinct, so they do not clash with built-in commands such as `/init` and `/review`. Where the rules name a Claude Code tool, such as `AskUserQuestion`, the agent uses its own way to ask.
 
@@ -93,7 +114,7 @@ Work as usual. The rules load in every session, and the agent picks the right sk
 | Package | What happens |
 |---|---|
 | Known malware (a `MAL-` advisory on [OSV.dev](https://osv.dev)) | Refused |
-| Exact version, over 7 days old, at least 1 million downloads a week, first released over a year ago, no known advisory | Added, and you are told (with Python; the basic guard asks) |
+| Exact version, over 7 days old, at least 1 million downloads a week, first released over a year ago, no known advisory | Added, and you are told (with package questions on, the basic guard asks) |
 | Any new package in a project marked `Size: enterprise` | You decide |
 | Fewer downloads, too new, deprecated, a known vulnerability, or the lookup failed | You decide |
 | MCP servers, plugins, git or URL sources, other registries, `npm install`, `uvx` | You decide |
@@ -146,8 +167,8 @@ global-min-publish-age = "7 days"
 - The [guard](hooks/guard.py) reads command text. Packages fetched inside a script, and searches through a whole folder, can get past it.
 - The guard looks up only the packages you add. The release age settings cover the ones they bring in.
 - The guards know npm, pnpm, Yarn, Bun, uv, pip, Poetry, PDM, Pipenv, conda, and Cargo. Docker images, CI actions, and other package managers are covered by the rules only.
-- Without Python, the [basic guard](hooks/guard-basic.sh) asks about every package command and does not look packages up. It matches more loosely, so it also asks about some searches that only mention a package manager.
-- In `bypassPermissions` mode it refuses instead of asking.
+- With package questions on and no Python, the [basic guard](hooks/guard-basic.sh) asks about every package command and does not look packages up. It matches more loosely, so it also asks about some searches that only mention a package manager.
+- In `bypassPermissions` mode the guard refuses instead of asking.
 
 ## Similar projects
 

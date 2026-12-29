@@ -18,8 +18,23 @@ field() { # the string value of "$1" in the event, with the common JSON escapes 
   printf '%s' "${value//\\$'\n'/ }"
 }
 
-decide() {
+guard_on() { # AIRLOCK_GUARD=on, or "Size: enterprise" in the project's Airlock section unless AIRLOCK_GUARD=off
+  [[ $AIRLOCK_GUARD == on ]] && return 0
+  [[ $AIRLOCK_GUARD == off ]] && return 1
+  local file root=${CLAUDE_PROJECT_DIR:-.} nl=$'\n'
+  local re="(^|$nl)[^[:alnum:]$nl]*size:[^[:alnum:]$nl]*enterprise"
+  for file in "$root/CLAUDE.md" "$root/.claude/CLAUDE.md" "$root/AGENTS.md"; do
+    [[ -f $file && $(<"$file") =~ $re ]] && return 0
+  done
+  return 1
+}
+
+decide() { # "package" asks only when the guard is on
   local decision=$1 why=$2
+  if [[ $decision == package ]]; then
+    guard_on || exit 0
+    decision=ask why="Package change: $why"
+  fi
   if [[ $decision == ask && $(field permission_mode) == bypassPermissions ]]; then
     decision=deny
     why="$why Refused in bypassPermissions mode: ask the user to run it or to change mode."
@@ -30,12 +45,12 @@ decide() {
 
 B='(^|[^[:alnum:]_.-])' # start of a word
 END='([[:space:]]|$)'
-FILES='(package\.json|bun\.lockb?|uv\.lock|package-lock\.json|yarn\.lock|pnpm-lock\.yaml|pnpm-workspace\.yaml|pyproject\.toml|cargo\.(toml|lock)|\.?bunfig\.toml|uv\.toml|\.npmrc|\.trivyignore|\.gitleaksignore|requirements[[:alnum:]_.-]*\.txt|\.?mcp\.json)'
+FILES='(package\.json|bun\.lockb?|uv\.lock|package-lock\.json|yarn\.lock|pnpm-lock\.yaml|pnpm-workspace\.yaml|pyproject\.toml|cargo\.(toml|lock)|\.?bunfig\.toml|uv\.toml|\.npmrc|\.trivyignore|\.gitleaksignore|requirements[[:alnum:]_.-]*\.txt)'
 # Credentials that stealers look for; NOT_SECRET is taken out of the text first
 CRED='(\.ssh[/\\][^[:space:]/\\;|&)<>]+|\.aws[/\\]credentials|\.azure[/\\][^[:space:];|&)<>]*token[^[:space:];|&)<>]*|\.kube[/\\]config|\.docker[/\\]config\.json|\.git-credentials|\.pypirc|[._]netrc|gh[/\\]hosts\.yml|gcloud[/\\](credentials|access_tokens)\.db|gcloud[/\\]application_default_credentials\.json|\.cargo[/\\]credentials(\.toml)?)'
 NOT_SECRET='\.ssh[/\\](known_hosts|config|[^[:space:]/\\]*\.pub)([^[:alnum:]_.-]|$)|\.env\.(example|sample|template)'
 # These run code by themselves: when a session or folder opens, on a git command, or in CI
-AUTORUN='(\.claude[/\\]settings(\.local)?\.json|\.vscode[/\\]tasks\.json|\.cursor[/\\](hooks|mcp)\.json|\.gemini[/\\]settings\.json|\.codex[/\\](config\.toml|hooks\.json)|\.git[/\\]hooks[/\\]|\.github[/\\]workflows[/\\])'
+AUTORUN='(\.claude[/\\]settings(\.local)?\.json|\.vscode[/\\]tasks\.json|\.cursor[/\\](hooks|mcp)\.json|\.gemini[/\\]settings\.json|\.codex[/\\](config\.toml|hooks\.json)|\.git[/\\]hooks[/\\]|\.github[/\\]workflows[/\\]|\.?mcp\.json)'
 AUTORUNS="This changes agent settings, editor tasks, git hooks or CI workflows, which run code by themselves. Check for commands nobody asked for, and for changes to Airlock itself."
 ENV_NAME="(\.env(\.[[:alnum:]_.-]+)?|\.envrc|local\.settings\.json|$CRED)"
 ENV_TAIL="$ENV_NAME([[:space:]'\";|&)<>]|$)"
@@ -71,11 +86,11 @@ if [[ $tool == Write || $tool == Edit ]]; then
   if [[ $path =~ $AUTORUN ]]; then
     decide ask "$AUTORUNS"
   elif [[ $dir == .cargo && $name == config.toml ]]; then
-    decide ask "Cargo config: check for release-age or registry changes."
+    decide package "Cargo config: check for release-age or registry changes."
   elif [[ $name =~ ^$ENV_NAME$ && ! $name =~ ^$SAMPLE ]]; then
     decide ask "$name: this can overwrite your local secrets."
   elif [[ $name =~ ^$FILES$ ]]; then
-    decide ask "$name: check for dependency, pin, release-age, ignore-list or MCP server changes."
+    decide package "$name: check for dependency, pin, release-age or ignore-list changes."
   fi
   exit 0
 fi
@@ -96,19 +111,6 @@ done
 pattern="uv_exclude_newer|uv_no_config|uv_config_file|--exclude-newer|minimum-?release-?age|min-release-age|publish[-_]age|$B(uv|bun)[^;&|]*(--no-config|--config-file|--trust|pm[[:space:]]+trust)|${B}pnpm[^;&|]*approve-builds"
 [[ $command =~ $pattern ]] && decide ask "This overrides the minimum release age or trusts install scripts."
 
-for pattern in \
-  "$B(npx|pnpx|bunx|uvx|pipx)(\.(cmd|exe|ps1))?$END" \
-  "${B}bun[^;&|]*[[:space:]](add|a|x|update|upgrade|create|audit[[:space:]]+fix)$END" \
-  "${B}bun[[:space:]]+(install|i)([[:space:]]+-[^[:space:]]+)*[[:space:]]+[^-[:space:];&|>0-9]" \
-  "${B}uv[^;&|]*[[:space:]](add|pip[[:space:]]+(install|sync)|tool[[:space:]]+(install|run|upgrade)|--with[^[:space:]]*|--upgrade[^[:space:]]*|-u)$END" \
-  "$B(npm|pnpm|yarn)[^;&|]*[[:space:]](install|i|add|update|upgrade|up|exec|dlx|x|create|init)$END" \
-  "${B}yarn[[:space:]]*($|[;&|])" \
-  "${B}cargo[^;&|]*[[:space:]](add|install|binstall|update|upgrade|generate-lockfile)$END" \
-  "$B(pip[0-9.]*|poetry|pdm|pipenv|conda|mamba)[^;&|]*[[:space:]](install|add|update|sync)$END" \
-  "${B}pip-audit[^;&|]*--fix"; do
-  [[ $command =~ $pattern ]] && decide ask "This can fetch third-party packages. Approve only if you agreed to this exact package and version. $NO_PYTHON"
-done
-
 pattern="$B(curl|wget)[^;&]*\|[[:space:]]*(sudo[[:space:]]+)?(ba|z)?sh$END|<\([[:space:]]*(curl|wget)|$B(irm|iwr|invoke-restmethod|invoke-webrequest)[^[:alnum:]].*\|[[:space:]]*(iex|invoke-expression)|$B(iex|invoke-expression)[^[:alnum:]].*(irm|iwr|invoke-restmethod|invoke-webrequest|downloadstring)"
 [[ $command =~ $pattern ]] && decide ask "This runs a script straight from the internet."
 
@@ -121,7 +123,21 @@ pattern="--no-verify|core\.hookspath([[:space:]]+[^-[:space:]]|=)|${B}git[^;&|]*
 pattern="$B(rm|mv|cp|tee|truncate|unlink|ln|chmod|sed|git[[:space:]]+(rm|checkout|restore)|remove-item|del|erase|move-item|copy-item|set-content|add-content|clear-content|out-file|new-item)[^[:alnum:]_-][^;&|]*$AUTORUN|>[[:space:]]*[^[:space:];&|]*$AUTORUN"
 [[ $command =~ $pattern ]] && decide ask "$AUTORUNS"
 
+# Package questions last, so they never hide one that always asks
+for pattern in \
+  "$B(npx|pnpx|bunx|uvx|pipx)(\.(cmd|exe|ps1))?$END" \
+  "${B}bun[^;&|]*[[:space:]](add|a|x|update|upgrade|create|audit[[:space:]]+fix)$END" \
+  "${B}bun[[:space:]]+(install|i)([[:space:]]+-[^[:space:]]+)*[[:space:]]+[^-[:space:];&|>0-9]" \
+  "${B}uv[^;&|]*[[:space:]](add|pip[[:space:]]+(install|sync)|tool[[:space:]]+(install|run|upgrade)|--with[^[:space:]]*|--upgrade[^[:space:]]*|-u)$END" \
+  "$B(npm|pnpm|yarn)[^;&|]*[[:space:]](install|i|add|update|upgrade|up|exec|dlx|x|create|init)$END" \
+  "${B}yarn[[:space:]]*($|[;&|])" \
+  "${B}cargo[^;&|]*[[:space:]](add|install|binstall|update|upgrade|generate-lockfile)$END" \
+  "$B(pip[0-9.]*|poetry|pdm|pipenv|conda|mamba)[^;&|]*[[:space:]](install|add|update|sync)$END" \
+  "${B}pip-audit[^;&|]*--fix"; do
+  [[ $command =~ $pattern ]] && decide package "This can fetch third-party packages. Approve only if you agreed to this exact package and version. $NO_PYTHON"
+done
+
 pattern="$B(rm|mv|cp|tee|truncate|unlink|sed|git[[:space:]]+(rm|checkout|restore)|remove-item|del|erase|move-item|copy-item|set-content|add-content|clear-content|out-file)[^[:alnum:]_-][^;&|]*$FILES|>[[:space:]]*[^[:space:];&|]*$FILES"
-[[ $command =~ $pattern ]] && decide ask "This changes a dependency manifest, lock file, release-age config, ignore list or MCP servers."
+[[ $command =~ $pattern ]] && decide package "This changes a dependency manifest, lock file, release-age config or ignore list."
 
 exit 0
