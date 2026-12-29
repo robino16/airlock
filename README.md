@@ -40,7 +40,7 @@ Airlock is installed per repository. In your project folder:
    /airlock:repo-hardening
    ```
 
-   It inspects the project, asks up to three questions, and adds the safety base after your yes: release age, exact pins, lock files, `.env` protection, and rules for agents. It adds no tools and does not migrate anything.
+   It inspects the project, asks up to three questions, and adds the safety base after your yes: release age, exact pins, lock files, `.env` protection (also a `.copilotignore` for GitHub Copilot), and rules for agents. It adds no tools and does not migrate anything.
 
 **Teammates** open the project in Claude Code, trust the folder, and run this once per clone:
 

@@ -27,7 +27,7 @@ If `git ls-files` shows a real env file, have the user revoke its secrets, and a
 
 These rules work without Python. They stop the Read tool only, not shell commands.
 
-**Copilot:** create `.copilotignore` with the same lines, but tell the user that GitHub does not document it. The documented way is content exclusion under the repository's Settings > Copilot (Business or Enterprise, organization-owned repositories):
+**`.copilotignore`**, always, with the same lines, even if the user only uses Claude Code and even in an empty folder: teammates and editors often run GitHub Copilot. Skip it only if the user says they do not want it. Tell the user that GitHub does not document this file. The documented way is content exclusion under the repository's Settings > Copilot (Business or Enterprise, organization-owned repositories):
 
 ```yaml
 - ".env"

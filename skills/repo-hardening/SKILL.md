@@ -24,13 +24,13 @@ If the user asked for one part, such as a PR pipeline or deployment, go straight
 
 Summarise your conclusions so the user can correct them.
 
-**Empty folder** (no files, or not a git repository yet): skip the summary and questions 2 and 3. Ask only question 1, then create `AGENTS.md` with the instructions from step 4 and the size, leaving out the lines that have nothing to record yet. Do not run `git init` unless asked. Add the release age and pins with the first manifest.
+**Empty folder** (no files, or not a git repository yet): skip the summary and questions 2 and 3. Ask only question 1, then create `AGENTS.md` with the instructions from step 4 and the size, leaving out the lines that have nothing to record yet, and `.copilotignore` ([env-files.md](references/env-files.md)). Do not run `git init` unless asked. Add the release age and pins with the first manifest.
 
 ## 2. Safety base
 
 - Release age of 7 days and exact pins, for the package managers in use (`airlock:dependency-security` skill). For Bun, also `"trustedDependencies": []`, so that no install scripts run without approval
 - Lock files committed
-- `.env` protection ([env-files.md](references/env-files.md))
+- `.env` protection ([env-files.md](references/env-files.md)), including `.copilotignore` unless the user declines it
 - The instructions from step 4
 
 Do not add tools, scripts, or pipelines here, and do not migrate anything.
