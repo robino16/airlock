@@ -1,7 +1,9 @@
-"""PreToolUse hook: ask before package, lock file, agent tool or autorun config changes; refuse known malware and reading secrets.
+"""PreToolUse hook: refuse known malware and reading secrets; ask before changes to code that runs by itself
+(agent settings, hooks, MCP servers, CI), skipped git hooks, scripts from the internet and release-age overrides.
 
-Adding an exact version of a common package that is old enough needs no question,
-unless the project's Airlock section says "Size: enterprise".
+Package commands and package file edits ask only when the guard is on: AIRLOCK_GUARD=on (settings.json "env"),
+or "Size: enterprise" in the project's Airlock section unless AIRLOCK_GUARD=off.
+Adding an exact version of a common package that is old enough needs no question, unless the project is enterprise.
 
 shortcut: matches command text, so scripts, aliases, inline script dependencies and
 searches of a whole folder get past it. Use a sandbox if you need a hard boundary.
@@ -19,7 +21,7 @@ from package_info import MALWARE, problems
 
 FILES = (
     r"(?:package\.json|bun\.lockb?|uv\.lock|package-lock\.json|yarn\.lock|pnpm-lock\.yaml|pnpm-workspace\.yaml"
-    r"|pyproject\.toml|Cargo\.(?:toml|lock)|\.?bunfig\.toml|uv\.toml|\.npmrc|\.trivyignore(?:\.ya?ml)?|\.gitleaksignore|requirements[\w.-]*\.txt|\.?mcp\.json)"
+    r"|pyproject\.toml|Cargo\.(?:toml|lock)|\.?bunfig\.toml|uv\.toml|\.npmrc|\.trivyignore(?:\.ya?ml)?|\.gitleaksignore|requirements[\w.-]*\.txt)"
 )
 ARGS = r"\b[^;&|\n]*?\s"  # anything up to a later word of the same command
 
@@ -36,7 +38,7 @@ ENV_WORD = rf"(?<![\w.*-])(?:{ENV}|{CREDENTIALS})(?=[\s'\";|&)<>]|$)"
 # These run code by themselves: when a session or folder opens, on a git command, or in CI
 AUTORUN = (
     r"(?:\.claude[/\\]settings(?:\.local)?\.json|\.vscode[/\\]tasks\.json|\.cursor[/\\](?:hooks|mcp)\.json"
-    r"|\.gemini[/\\]settings\.json|\.codex[/\\](?:config\.toml|hooks\.json)|\.git[/\\]hooks[/\\]|\.github[/\\]workflows[/\\])"
+    r"|\.gemini[/\\]settings\.json|\.codex[/\\](?:config\.toml|hooks\.json)|\.git[/\\]hooks[/\\]|\.github[/\\]workflows[/\\]|\.?mcp\.json)"
 )
 AUTORUNS = (
     "This changes agent settings, editor tasks, git hooks or CI workflows, which run code by themselves."
@@ -56,24 +58,14 @@ READS_ENV = re.compile(
     rf"|(?<!<)<\s*[^\s;&|<]*{ENV_WORD}|@[^\s;&|]*{ENV_WORD}"
 )
 
-FETCHES = "This can fetch third-party packages. Approve only if you agreed to this exact package and version."
-CHANGES = "This changes a dependency manifest, lock file, release-age config, ignore list or MCP servers."
+PACKAGE = "Package change: "  # questions with this prefix are asked only when the guard is on
+FETCHES = PACKAGE + "This can fetch third-party packages. Approve only if you agreed to this exact package and version."
+CHANGES = PACKAGE + "This changes a dependency manifest, lock file, release-age config or ignore list."
 CHECKS = [
     (
         "This overrides the minimum release age or trusts install scripts.",
         rf"UV_EXCLUDE_NEWER|UV_NO_CONFIG|UV_CONFIG_FILE|--exclude-newer|--minimum-release-age(?![= ]604800(?:\s|$))|INCOMPATIBLE_PUBLISH_AGE|MIN_PUBLISH_AGE|min-publish-age|incompatible-publish-age"
         rf"|\buv{ARGS}--(?:no-config|config-file)|\bbun{ARGS}(?:--trust|pm\s+trust)\b|\bpnpm{ARGS}approve-builds\b|--config\.minimum-?release-?age",
-    ),
-    (
-        FETCHES,
-        rf"(?<![\w-])(?:(?:npx|pnpx|bunx|uvx|pipx)(?:\.(?:cmd|exe|ps1))?\s"
-        rf"|bun\s+(?:a|x)\s|bun{ARGS}(?:add|update|upgrade|create|audit\s+fix)\b"
-        rf"|bun\s+(?:install|i)\s+(?:-\S+\s+)*(?!\d?>)[^-\s;&|)]"
-        rf"|uv{ARGS}(?:add\b|tool\s+(?:install|run|upgrade)\b|pip\s+(?:install|sync)\b|--with|--upgrade|-[UP]\b)"
-        rf"|(?:npm|pnpm|yarn){ARGS}(?:install|i|add|update|upgrade|up|exec|dlx|x|create|init)\b"
-        rf"|cargo{ARGS}(?:add|install|update|upgrade|generate-lockfile)\b"
-        rf"|yarn\s*(?:$|[;&|\n])"
-        rf"|(?:pip[\d.]*|poetry|pdm|pipenv|conda){ARGS}(?:install|add|update|sync)\b|pip-audit{ARGS}--fix\b)",
     ),
     (
         "This runs a script straight from the internet.",
@@ -95,6 +87,17 @@ CHECKS = [
         rf"\b(?:rm|mv|cp|tee|truncate|unlink|ln|chmod|git\s+(?:rm|checkout|restore)|sed\s[^;&|\n]*-i)\b[^;&|\n]*{AUTORUN}"
         rf"|(?i:\b(?:Remove-Item|del|erase|Move-Item|Copy-Item|Set-Content|Add-Content|Clear-Content|Out-File|New-Item)\b)[^;&|\n]*{AUTORUN}"
         rf"|>\s*[^\s;&|]*{AUTORUN}",
+    ),
+    (
+        FETCHES,
+        rf"(?<![\w-])(?:(?:npx|pnpx|bunx|uvx|pipx)(?:\.(?:cmd|exe|ps1))?\s"
+        rf"|bun\s+(?:a|x)\s|bun{ARGS}(?:add|update|upgrade|create|audit\s+fix)\b"
+        rf"|bun\s+(?:install|i)\s+(?:-\S+\s+)*(?!\d?>)[^-\s;&|)]"
+        rf"|uv{ARGS}(?:add\b|tool\s+(?:install|run|upgrade)\b|pip\s+(?:install|sync)\b|--with|--upgrade|-[UP]\b)"
+        rf"|(?:npm|pnpm|yarn){ARGS}(?:install|i|add|update|upgrade|up|exec|dlx|x|create|init)\b"
+        rf"|cargo{ARGS}(?:add|install|update|upgrade|generate-lockfile)\b"
+        rf"|yarn\s*(?:$|[;&|\n])"
+        rf"|(?:pip[\d.]*|poetry|pdm|pipenv|conda){ARGS}(?:install|add|update|sync)\b|pip-audit{ARGS}--fix\b)",
     ),
     (
         CHANGES,  # checked on the whole command, because echo and cat can write files
@@ -164,6 +167,11 @@ def is_enterprise():
     return any(re.search(r"(?im)^\W*size:\W*enterprise", file.read_text("utf-8", "replace")) for file in files if file.is_file())
 
 
+def guard_on():
+    switch = os.environ.get("AIRLOCK_GUARD", "").lower()
+    return switch == "on" or (switch != "off" and is_enterprise())
+
+
 def fetch_reason(command):
     """None if every package is common and old enough, otherwise why the user must decide."""
     packages = packages_to_check(command)
@@ -171,8 +179,8 @@ def fetch_reason(command):
         return FETCHES
     found = [f"{name} {version}: {', '.join(why)}" for registry, name, version in packages if (why := problems(registry, name, version))]
     if is_enterprise() and not any(MALWARE in f for f in found):
-        return "Enterprise project: every new package is your decision."
-    return f"Unusual package, so you decide. {'; '.join(found)}." if found else None
+        return PACKAGE + "Enterprise project: every new package is your decision."
+    return f"{PACKAGE}Unusual package, so you decide. {'; '.join(found)}." if found else None
 
 
 def reads_env(tool, tool_input):
@@ -194,16 +202,21 @@ def reason(tool, tool_input):
         parts = re.split(r"[/\\]", tool_input.get("file_path") or "")
         name = parts[-1]
         if parts[-2:] == [".cargo", "config.toml"]:
-            return "Cargo config: check for release-age or registry changes."
+            return PACKAGE + "Cargo config: check for release-age or registry changes."
         if re.search(AUTORUN, "/".join(parts)):
             return AUTORUNS
         if re.fullmatch(ENV, name):
             return f"{name}: this can overwrite your local secrets."
-        return f"{name}: check for dependency, pin, release-age, ignore-list or MCP server changes." if re.fullmatch(FILES, name) else None
+        return f"{PACKAGE}{name}: check for dependency, pin, release-age or ignore-list changes." if re.fullmatch(FILES, name) else None
     command = tool_input["command"].replace("\\\n", " ")
     runs = without_text(command)
-    why = next((why for why, pattern in CHECKS if re.search(pattern, command if why in (CHANGES, AUTORUNS) else runs)), None)
-    return fetch_reason(command.strip()) if why == FETCHES else why
+    for why, pattern in CHECKS:
+        if match := re.search(pattern, command if why in (CHANGES, AUTORUNS) else runs):
+            if why == FETCHES:
+                why = fetch_reason(command.strip())
+            # Name the part that matched, so a long script is not a guessing game
+            return why and f"{why} Triggered by: `{' '.join(match.group(0).split())[:80]}`"
+    return None
 
 
 def main():
@@ -217,7 +230,7 @@ def main():
     elif why and MALWARE in why:
         decision = "deny"
         why += " Never install it; tell the user."
-    elif not why:
+    elif not why or (why.startswith(PACKAGE) and not guard_on()):
         return
     elif event.get("permission_mode") == "bypassPermissions":
         # The docs do not promise that "ask" prompts in this mode, so refuse instead.

@@ -13,6 +13,7 @@ A project may be stricter, never looser. The one exception is the release age in
    - **Enterprise projects** ("Size: enterprise" in the project's Airlock section): ask about every new package.
    - **Always ask** for MCP servers, plugins, skills, and editor extensions. They run with the user's permissions. For a remote server, also check that its URL is `https` and its host is the one its publisher documents.
    - Installing from a committed lock file is fine.
+   - Run each package change as one plain command, such as `bun add --exact zod@4.0.0`, never inside a script, so the user can read what they approve.
 2. **Built-in first.** Suggest a package only when it clearly beats a built-in. Prefer official or popular ones (millions of weekly downloads); advise against new or obscure ones.
 3. **Minimum release age: 7 days** (3 if the project recorded that), also for transitive packages, tools, CI actions, and Docker images. Look dates up, never guess. Only exception: the security fix fast lane in `airlock:dependency-security`.
 4. **Pin exactly:** package versions, Docker digests, CI action SHAs. Bounded ranges only where compatibility needs them, such as libraries.
@@ -58,7 +59,7 @@ The rules above are enforced from the start. Everything else is a recommendation
 | Shared git host or a second contributor | PR pipeline with those checks, a scan of its commits for secrets, and an audit that blocks only when dependency files changed |
 | First Dockerfile | Scheduled Trivy scan, not one per PR or release |
 | First deployment | One vulnerability scan before going live; separate test and production environments, and a person approves what reaches production |
-| Running in production | Scheduled vulnerability scan of `main` that alerts the maintainers, dependency updates, `airlock:supply-chain-review`, and agents working in a sandbox or dev container without production credentials |
+| Running in production | Scheduled vulnerability scan of `main` that alerts the maintainers, dependency updates, `airlock:supply-chain-review`, agents working in a sandbox or dev container without production credentials, and the Airlock package questions (`AIRLOCK_GUARD=on`) |
 | Enterprise app, or audits that ask what was shipped | A package inventory generated from the lock files, committed and checked in CI. If the team wants the extra layer, installs routed through the organization's registry proxy or a malware firewall; propose options, never require one |
 
 Side projects rarely need the last five rows; mention them only if asked. Enterprise apps need them all, but still one at a time. **Vulnerability scans must not hold up a fix.** What they find is usually in production already, so a PR that changes no packages gets a warning, and a release does not wait for Trivy. The scheduled scan is the one that fails and alerts people. Known malware and new secrets always block. Stricter is fine if the user wants it.
