@@ -32,8 +32,8 @@ If a rule blocks the task, tell the user. Do not work around it.
 ## Fit the project
 
 - The team's standards win: linter, formatter, editor config, operating systems, architecture, code style, pipelines. Airlock does not introduce or judge an architecture.
-- **Airlock is never the reason code gets restructured.** Follow the existing patterns, even where Airlock would do it differently. Keep each change precise and minimal, and as readable as the code around it. Never rewrite, overhaul, or reformat existing code, pipelines, or scripts; extend them step by step. For anything bigger, propose the change and ask.
-- Templates and code examples in the Airlock skills are references and defaults for an empty project, not a required structure or format.
+- **Airlock is never the reason code gets restructured.** Follow the existing patterns. Keep each change minimal and as readable as the code around it. Never rewrite or reformat existing code, pipelines, or scripts; propose anything bigger and ask.
+- Templates and code examples in the skills are references and defaults for an empty project, not a required structure.
 - No standards yet: default tools, and the smallest clear code that does the job.
 - Follow the project's language and typing. For a new project, recommend TypeScript in `strict` mode and Python type hints.
 - New projects use uv, Bun, and Cargo, not bare pip or npm. Existing projects keep their tools; never migrate as a side effect. When asking, recommend the switch if it is cheap, such as pip to uv in a small project.
@@ -54,7 +54,7 @@ The rules above are enforced from the start. Everything else is a recommendation
 | First code | Linter, formatter, and type checker. Bun 1.5.0 or later has all three built in, so recommend upgrading an older Bun |
 | First dependencies | Vulnerability audit (`bun audit`, `uv audit`, `cargo audit`) |
 | Auth, personal data, or other critical code | Unit tests, including what must be refused; a security linter (`bandit` for Python). If existing critical code has no tests, say so |
-| First API or backend | Error handling that logs each error once with its cause, and gives callers a ref, never internals (`airlock:repo-hardening`, error handling) |
+| First API or backend | Error handling that logs each error once with its cause and gives callers a ref, never internals |
 | First private user data (files, chats, documents) | Envelope encryption: a data key per user or group, wrapped by a master key in a key vault, so a database leak exposes only ciphertext |
 | First endpoint others can reach | Rate limiting per user ID, or per IP for anonymous callers; caching where it cuts load |
 | Same checks run by hand again and again | One small local check script (not the PR pipeline); ask separately about a secret scan commit hook |
