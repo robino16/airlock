@@ -22,7 +22,25 @@ jobs:
       - uses: oven-sh/setup-bun@<COMMIT_SHA> # <TAG>
         with:
           bun-version: "<BUN_VERSION>"
-      - run: ./scripts/run-checks.sh audit
+      - name: Python vulnerabilities, production
+        working-directory: <BACKEND_DIR>
+        run: uv audit --preview-features audit-command --locked --no-default-groups
+      - name: Python vulnerabilities, with dev packages
+        if: ${{ !cancelled() }} # report every finding, not only the first
+        working-directory: <BACKEND_DIR>
+        run: uv audit --preview-features audit-command --locked || echo "::warning::Known vulnerabilities in Python dev packages"
+      - name: Known malware in packages
+        if: ${{ !cancelled() }}
+        working-directory: <FRONTEND_DIR>
+        run: "! bun audit --json | grep -q CWE-506" # embedded malicious code
+      - name: Frontend vulnerabilities, production
+        if: ${{ !cancelled() }}
+        working-directory: <FRONTEND_DIR>
+        run: bun audit --production
+      - name: Frontend vulnerabilities, with dev packages
+        if: ${{ !cancelled() }}
+        working-directory: <FRONTEND_DIR>
+        run: bun audit || echo "::warning::Known vulnerabilities in frontend dev packages"
 
   image:
     runs-on: ubuntu-24.04
@@ -32,7 +50,13 @@ jobs:
           persist-credentials: false
       # If production runs another version than main, pull and scan that digest instead.
       - run: docker build --tag app:scan .
-      - run: ./scripts/run-checks.sh image app:scan
+      # Scans a saved archive, so that Trivy never gets access to the Docker socket.
+      - name: Trivy
+        run: |
+          mkdir scan
+          if [ -f .trivyignore ]; then cp .trivyignore scan/; else : > scan/.trivyignore; fi
+          docker save app:scan -o scan/image.tar
+          docker run --rm -v "$PWD/scan:/scan:ro" ghcr.io/aquasecurity/trivy:<VERSION>@sha256:<DIGEST> image --input /scan/image.tar             --scanners vuln --ignore-unfixed --ignorefile /scan/.trivyignore --exit-code 1
 
   secrets:
     runs-on: ubuntu-24.04
@@ -41,7 +65,10 @@ jobs:
         with:
           fetch-depth: 0 # the full history
           persist-credentials: false
-      - run: ./scripts/run-checks.sh secrets
+      - name: Secrets in the full history
+        run: >-
+          docker run --rm -v "$PWD:/repo:ro" -w /repo ghcr.io/gitleaks/gitleaks:<VERSION>@sha256:<DIGEST>
+          git --redact --verbose .
 
   notify:
     needs: [audit, image, secrets]

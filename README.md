@@ -10,6 +10,7 @@ It is built as a Claude Code plugin: the agent follows the rules and skills, and
 - **Protects** lock files, `.env` files, and credentials such as SSH keys and cloud tokens from being read by agents.
 - **Asks before anything that runs code by itself is changed:** agent hooks, MCP configs, editor tasks, git hooks, and CI workflows. The review skill checks these in a repository before you trust it.
 - **Checks what the app sends out:** its HTTP requests go through one wrapper that allows only listed hosts, requires https, and logs each request with secrets masked. The agent's own web searches are not limited.
+- **Follows your code:** changes stay small and in your project's patterns. Beyond packages and outbound requests, it only recommends and asks.
 - **Recommends the next step when it fits,** one at a time: a linter with the first code, PR checks when others join, scheduled vulnerability scans that do not slow down releases, and release control with the first deployment.
 
 ## Install

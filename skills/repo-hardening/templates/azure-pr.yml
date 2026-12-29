@@ -1,6 +1,9 @@
+# The gate for main: blocks bad pull requests. It runs its own steps and does not call the local check script.
 # Azure Repos: add this pipeline under Branch policies > Build validation to run it on pull requests.
 # For separate pipelines, put each job in its own file.
 # Checksums are published with each uv and Bun release on GitHub.
+# Known vulnerabilities block only when the pull request changes dependency files, and warn otherwise.
+# Known malware always blocks, also in dev packages: it runs on developer machines and here.
 trigger: none
 
 pool:
@@ -12,10 +15,14 @@ jobs:
       - checkout: self
         fetchDepth: 0 # to find every commit in the pull request
         persistCredentials: false
-      - bash: ./scripts/run-checks.sh secrets HEAD^1 # only the commits in this pull request
-        displayName: Secret scan
+      - bash: >-
+          docker run --rm -v "$PWD:/repo:ro" -w /repo ghcr.io/gitleaks/gitleaks:<VERSION>@sha256:<DIGEST>
+          git --redact --verbose --log-opts=HEAD^1..HEAD .
+        displayName: Secrets in the commits of this pull request
 
   - job: backend
+    variables:
+      dir: <BACKEND_DIR>
     steps:
       - checkout: self
         fetchDepth: 2 # HEAD^1 is the target branch
@@ -29,10 +36,39 @@ jobs:
           tar -xzf "$name.tar.gz"
           echo "##vso[task.prependpath]$PWD/$name"
         displayName: Install uv
-      - bash: ./scripts/run-checks.sh backend HEAD^1
-        displayName: Backend checks
+      - bash: uv sync --locked # fails if uv.lock is out of date
+        workingDirectory: $(dir)
+        displayName: Install from uv.lock
+      - bash: uv pip check
+        workingDirectory: $(dir)
+        displayName: Package conflicts
+      - bash: uv run --no-sync ruff check . && uv run --no-sync ruff format --check .
+        workingDirectory: $(dir)
+        displayName: Ruff
+      - bash: uv run --no-sync pyright
+        workingDirectory: $(dir)
+        displayName: Pyright
+      # From the root: bandit passes silently on a missing folder. [tool.bandit] exclude_dirs keeps .venv out.
+      - bash: uv run --no-sync bandit --quiet -c pyproject.toml -r .
+        workingDirectory: $(dir)
+        displayName: Bandit
+      - bash: uv run --no-sync pytest
+        workingDirectory: $(dir)
+        displayName: Python tests
+      - bash: |
+          uv audit --preview-features audit-command --locked --no-default-groups && exit 0
+          # Lock files count too: an update can change only those. If git cannot compare, this blocks.
+          git -C "$(Build.SourcesDirectory)" diff --quiet HEAD^1 -- '*package.json' '*pyproject.toml' '*.lock' '*package-lock.json' || exit 1
+          echo "##vso[task.logissue type=warning]Known vulnerabilities in unchanged Python packages: see the log"
+        workingDirectory: $(dir)
+        displayName: Python vulnerabilities, production
+      - bash: uv audit --preview-features audit-command --locked || echo "##vso[task.logissue type=warning]Known vulnerabilities in Python dev packages"
+        workingDirectory: $(dir)
+        displayName: Python vulnerabilities, with dev packages
 
   - job: frontend
+    variables:
+      dir: <FRONTEND_DIR>
     steps:
       - checkout: self
         fetchDepth: 2 # HEAD^1 is the target branch
@@ -46,5 +82,27 @@ jobs:
           unzip -q "$name.zip"
           echo "##vso[task.prependpath]$PWD/$name"
         displayName: Install Bun
-      - bash: ./scripts/run-checks.sh frontend HEAD^1
-        displayName: Frontend checks
+      - bash: bun ci # fails if bun.lock is out of date
+        workingDirectory: $(dir)
+        displayName: Install from bun.lock
+      - bash: bun lint && bun fmt --check && bun check
+        workingDirectory: $(dir)
+        displayName: Lint, format, types
+      - bash: bun test
+        workingDirectory: $(dir)
+        displayName: Frontend tests
+      - bash: bun run build
+        workingDirectory: $(dir)
+        displayName: Build
+      - bash: "! bun audit --json | grep -q CWE-506" # embedded malicious code
+        workingDirectory: $(dir)
+        displayName: Known malware in packages
+      - bash: |
+          bun audit --production && exit 0
+          git -C "$(Build.SourcesDirectory)" diff --quiet HEAD^1 -- '*package.json' '*pyproject.toml' '*.lock' '*package-lock.json' || exit 1
+          echo "##vso[task.logissue type=warning]Known vulnerabilities in unchanged frontend packages: see the log"
+        workingDirectory: $(dir)
+        displayName: Frontend vulnerabilities, production
+      - bash: bun audit || echo "##vso[task.logissue type=warning]Known vulnerabilities in frontend dev packages"
+        workingDirectory: $(dir)
+        displayName: Frontend vulnerabilities, with dev packages

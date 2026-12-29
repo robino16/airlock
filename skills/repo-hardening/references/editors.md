@@ -1,6 +1,6 @@
 # Editors
 
-Make each editor in use apply the project's own linter, formatter, and type checker. The check script stays the authority. Shared settings only, merged into existing files; personal ones, such as themes, stay out of the repository.
+Make each editor in use apply the project's own linter, formatter, and type checker. The PR pipeline stays the authority. Shared settings only, merged into existing files; personal ones, such as themes, stay out of the repository.
 
 - **All:** `.editorconfig` for indentation and line endings.
 - **VS Code:** `.vscode/settings.json` and `extensions.json`. Extensions are third-party code: recommend only official ones, such as `charliermarsh.ruff` and `ms-python.python`, and ask first.

@@ -1,4 +1,7 @@
 #!/bin/sh
+# Secret scan of the staged changes. Only if the user asked for it; the PR pipeline scans again.
 # Turn on once per clone: git config core.hooksPath .githooks
-# PowerShell instead: exec pwsh -NoProfile -File scripts/RunChecks.ps1 staged
-exec scripts/run-checks.sh staged
+# Same path inside the container, so that the temporary index git gives to a commit hook is found.
+root=$(git rev-parse --show-toplevel) || exit 1
+exec docker run --rm -v "$root:$root:ro" -w "$root" -e GIT_INDEX_FILE \
+  ghcr.io/gitleaks/gitleaks:<VERSION>@sha256:<DIGEST> git --pre-commit --staged --redact --verbose .

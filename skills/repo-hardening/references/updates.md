@@ -18,7 +18,7 @@ Why: a finding in unchanged packages is usually in production already. Blocking 
 - The schedule runs only from the default branch, so it starts after the merge. GitHub pauses schedules in public repositories after 60 days without activity.
 - **Fixing a finding** is a change of its own: a normal upgrade, or the fast lane in `airlock:dependency-security` if the fix is too new.
 - `bun audit` does not say whether a fix exists, so package audits report every finding. If there is no fix, ignore that ID with a reason and date (`airlock:dependency-security`).
-- **Trivy on every pull request or release:** only if the user asks. Call `run-checks.sh image <name>` after the build.
+- **Trivy on every pull request or release:** only if the user asks. Copy the Trivy step from the scheduled scan template into the pipeline, after the build.
 
 ## Updates
 
@@ -56,7 +56,7 @@ For enterprise apps, if the team wants a layer that blocks malware before anyone
 A recommendation for enterprise apps, or when audits ask what was shipped. The lock files and git history already hold every version; the inventory makes them readable. A sorted list shows each new transitive package in the pull request diff, covers all package managers in one place, and answers "what did we ship on that date?" with one `git show`.
 
 - **One sorted CSV,** such as `docs/packages.csv`: `ecosystem,name,version,direct,first_seen`, plus `license` where the tools report it. Sort by ecosystem, name, and version.
-- **Generated, never edited by hand.** Add an `inventory` target to the check script that reads the lock files with the tools already in use, without new packages: `bun pm ls --all`, `pnpm ls --depth Infinity --json`, `npm ls --all --json`, `uv export --locked --no-hashes`, `cargo metadata --locked --format-version 1`.
+- **Generated, never edited by hand.** Add an inventory script that reads the lock files with the tools already in use, without new packages: `bun pm ls --all`, `pnpm ls --depth Infinity --json`, `npm ls --all --json`, `uv export --locked --no-hashes`, `cargo metadata --locked --format-version 1`.
 - **Keep `first_seen`** for rows that are already there, and give new rows today's date. Rewriting every date on each run would change the whole file.
-- **Check it in the PR pipeline:** run the target, then `git diff --exit-code docs/packages.csv`. It fails only when a lock file changed without the inventory, so it never holds up a fix that changes no packages.
+- **Check it in the PR pipeline:** run the script, then `git diff --exit-code docs/packages.csv`. It fails only when a lock file changed without the inventory, so it never holds up a fix that changes no packages.
 - **SBOM:** if customers or auditors want a standard format (CycloneDX or SPDX), generate it from the release build as well. The generator is a package or tool of its own, so rule 1 applies.

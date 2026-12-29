@@ -37,8 +37,25 @@ jobs:
           unzip -q "$name.zip"
           echo "##vso[task.prependpath]$PWD/$name"
         displayName: Install Bun
-      - bash: ./scripts/run-checks.sh audit
-        displayName: Package vulnerabilities
+      - bash: uv audit --preview-features audit-command --locked --no-default-groups
+        workingDirectory: <BACKEND_DIR>
+        displayName: Python vulnerabilities, production
+      - bash: uv audit --preview-features audit-command --locked || echo "##vso[task.logissue type=warning]Known vulnerabilities in Python dev packages"
+        workingDirectory: <BACKEND_DIR>
+        displayName: Python vulnerabilities, with dev packages
+        condition: succeededOrFailed()
+      - bash: "! bun audit --json | grep -q CWE-506" # embedded malicious code
+        workingDirectory: <FRONTEND_DIR>
+        displayName: Known malware in packages
+        condition: succeededOrFailed()
+      - bash: bun audit --production
+        workingDirectory: <FRONTEND_DIR>
+        displayName: Frontend vulnerabilities, production
+        condition: succeededOrFailed()
+      - bash: bun audit || echo "##vso[task.logissue type=warning]Known vulnerabilities in frontend dev packages"
+        workingDirectory: <FRONTEND_DIR>
+        displayName: Frontend vulnerabilities, with dev packages
+        condition: succeededOrFailed()
 
   - job: image
     steps:
@@ -47,7 +64,13 @@ jobs:
       # If production runs another version than main, pull and scan that digest instead.
       - bash: docker build --tag app:scan .
         displayName: Build image
-      - bash: ./scripts/run-checks.sh image app:scan
+      # Scans a saved archive, so that Trivy never gets access to the Docker socket.
+      - bash: |
+          set -euo pipefail
+          mkdir scan
+          if [ -f .trivyignore ]; then cp .trivyignore scan/; else : > scan/.trivyignore; fi
+          docker save app:scan -o scan/image.tar
+          docker run --rm -v "$PWD/scan:/scan:ro" ghcr.io/aquasecurity/trivy:<VERSION>@sha256:<DIGEST> image --input /scan/image.tar             --scanners vuln --ignore-unfixed --ignorefile /scan/.trivyignore --exit-code 1
         displayName: Trivy
 
   - job: secrets
@@ -55,5 +78,7 @@ jobs:
       - checkout: self
         fetchDepth: 0 # the full history
         persistCredentials: false
-      - bash: ./scripts/run-checks.sh secrets
-        displayName: Secret scan
+      - bash: >-
+          docker run --rm -v "$PWD:/repo:ro" -w /repo ghcr.io/gitleaks/gitleaks:<VERSION>@sha256:<DIGEST>
+          git --redact --verbose .
+        displayName: Secrets in the full history
