@@ -58,7 +58,7 @@ The rules above are enforced from the start. Everything else is a recommendation
 | First private user data (files, chats, documents) | Envelope encryption: a data key per user or group, wrapped by a master key in a key vault, so a database leak exposes only ciphertext |
 | First endpoint others can reach | Rate limiting per user ID, or per IP for anonymous callers; caching where it cuts load |
 | Same checks run by hand again and again | One small local check script (not the PR pipeline); ask separately about a secret scan commit hook |
-| Shared git host or a second contributor | PR pipeline with those checks, a scan of its commits for secrets, and an audit that blocks only when dependency files changed |
+| Shared git host or a second contributor | Protection for `main`, so changes reach it only through a pull request that passes the checks; a PR pipeline with those checks, a scan of its commits for secrets, and an audit that blocks only when dependency files changed |
 | First Dockerfile | Scheduled Trivy scan, not one per PR or release |
 | First deployment | One vulnerability scan before going live; separate test and production environments, and a person approves what reaches production |
 | Running in production | Scheduled vulnerability scan of `main` that alerts the maintainers, dependency updates, `airlock:supply-chain-review`, agents working in a sandbox or dev container without production credentials, and the Airlock package questions (`AIRLOCK_GUARD=on`) |

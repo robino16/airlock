@@ -114,6 +114,13 @@ Then:
 - Bash or PowerShell by operating system, both for a mixed team.
 - Use the existing scripts folder. If there is none, ask: `scripts/` · Repository root · No local script.
 
+**Protect `main`:** the pipeline only blocks a merge when the host requires it. Recommend this with the PR pipeline, for production and enterprise apps above all. It is a host setting, not a file, so give the user the steps, or ask before setting it through the host's API:
+
+- Require a pull request to merge, with the PR pipeline's jobs as required checks
+- Block force pushes and deleting the branch, with no bypass for admins
+- At least one approval when there is a second contributor. Not for one person, who cannot approve their own pull request
+- GitHub: branch protection or rulesets work on public repositories with the Free plan; private repositories need Pro, Team, or Enterprise. Without them, say that the checks are advice only. Azure Repos: Branch policies, on every plan
+
 Look up every `<PLACEHOLDER>`, never from memory: newest stable release past the minimum age.
 
 - Action SHA: `git ls-remote https://github.com/<owner>/<repo> 'refs/tags/<tag>*'`, preferring the `^{}` line
