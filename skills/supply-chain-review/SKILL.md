@@ -14,7 +14,7 @@ Write only `AIRLOCK_REVIEW.md`; fixing is a separate step. Leave out coding styl
 
 ## Check
 
-1. **Dependencies:** lock files, pins, release age, expired exemptions, ignores without a reason, trusted install scripts, known vulnerabilities and malware (`MAL-` on OSV.dev, through `package_info.py` for the packages added directly), git or URL sources, private names that could be claimed publicly, unpinned MCP servers and plugins, no update routine
+1. **Dependencies:** lock files, pins, release age, expired exemptions, ignores without a reason or missing from `KNOWN_VULNERABILITIES.md`, trusted install scripts, known vulnerabilities and malware (`MAL-` on OSV.dev, through `package_info.py` for the packages added directly), git or URL sources, private names that could be claimed publicly, unpinned MCP servers and plugins, no update routine
 2. **Secrets:** scanner results with history, env files in git or unprotected, `.env.example` incomplete or with real values, secrets in Dockerfiles, pipelines, and logs; secrets or personal data in error messages, and stack traces returned to callers
 3. **CI/CD:** unpinned actions, images, and tools; broad tokens; pull request code running with secrets; stored cloud keys; checks that cannot fail (a warning-only vulnerability audit is fine if a scheduled scan alerts someone); no scheduled scan for an app in production
 4. **Releases:** gaps against [release.md](../repo-hardening/references/release.md)

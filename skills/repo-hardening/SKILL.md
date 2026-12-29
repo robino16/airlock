@@ -11,7 +11,7 @@ If the user asked for one part, such as a PR pipeline or deployment, go straight
 
 ## 1. Inspect (change nothing)
 
-- Languages, manifests, lock files, frontend and backend folders, runtimes, Azure Function Apps (`host.json`)
+- Languages, manifests, lock files, frontend and backend folders, runtimes, Azure Function Apps (`host.json`), managed platforms such as Fabric, Databricks, or Synapse (notebooks, a wheel built for Spark)
 - Team standards: linter, formatter, `.editorconfig`, `.vscode/`, line endings, architecture, ADRs (`adr/`, `docs/adr/`, `docs/decisions/`)
 - Editors in use (`.vscode/`, `.zed/`, `.idea/`, `*.sln`)
 - Solo or team; Windows, Linux, or macOS
@@ -85,7 +85,7 @@ End with a short summary: what changed, what to do by hand, and what comes later
 For one recommendation or request at a time, now or months later. If the safety base is missing, offer it first.
 
 1. Read only the guide for this part, and only ask what it leaves open:
-   - Languages, linters, audits, type checks, and migrations: [javascript.md](references/javascript.md), [python.md](references/python.md), [rust.md](references/rust.md), [azure-functions.md](references/azure-functions.md)
+   - Languages, linters, audits, type checks, and migrations: [javascript.md](references/javascript.md), [python.md](references/python.md), [rust.md](references/rust.md), [azure-functions.md](references/azure-functions.md), [managed-platforms.md](references/managed-platforms.md) (Fabric, Databricks, Spark: preinstalled packages, validating a wheel)
    - [editors.md](references/editors.md), [secrets-and-hooks.md](references/secrets-and-hooks.md), [docker.md](references/docker.md), [updates.md](references/updates.md) (scans, updates, registry proxy or malware firewall, package inventory), [release.md](references/release.md) (environments, approvals, agent sandbox)
    - [outbound-requests.md](references/outbound-requests.md) (host allow-list, https, request log), [rate-limiting.md](references/rate-limiting.md), [error-handling.md](references/error-handling.md), [encryption.md](references/encryption.md) (envelope encryption of user data)
 2. Show the plan: files, packages with version and publish date, and what could break. Wait for a yes. Commit only if asked.
