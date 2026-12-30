@@ -1,6 +1,6 @@
 ---
 name: repo-hardening
-description: Airlock setup. Puts the safety base and rules in a repository, then adds one part at a time when the user wants it - outbound request wrappers with a host allow-list and request log, rate limiting, npm to Bun or pnpm and pip to uv migration, PR pipelines (GitHub Actions or Azure DevOps), check scripts, vulnerability and secret scanning, git hooks, .env protection, pinned Docker images and controlled releases. Use when the user asks to set up, secure or harden a repository, to migrate to Bun, pnpm or uv, or to create or change a PR pipeline, Dockerfile or deployment.
+description: Airlock setup. Puts the safety base and rules in a repository, picks the next recommendation as the project grows, and adds one part at a time when the user wants it - outbound request wrappers with a host allow-list and request log, security headers, rate limiting, npm to Bun or pnpm and pip to uv migration, PR pipelines (GitHub Actions or Azure DevOps), check scripts, vulnerability and secret scanning, git hooks, .env protection, pinned Docker images and controlled releases. Use when the user asks to set up, secure or harden a repository, to migrate to Bun, pnpm or uv, or to create or change a PR pipeline, Dockerfile or deployment.
 ---
 
 # Set up Airlock in a repository
@@ -22,6 +22,7 @@ If the user asked for one part, such as a PR pipeline or deployment, go straight
 - Git host, pipelines, Dockerfiles, hooks, scripts, how releases reach production
 - Tests, and whether critical code has any (auth, permissions, encryption, personal data)
 - Outbound requests: a wrapper or client, a host allow-list, https checks, request logging, or direct `requests`/`fetch` calls; rate limiting on endpoints others can reach
+- Security headers, and what responses reveal: `Server` and `X-Powered-By` headers, debug mode, public API docs
 - MCP servers and plugins in the project (`.mcp.json`, `.claude/settings.json`), and whether they are pinned
 - Env files by name only, and whether git tracks any
 - Recorded Airlock choices, installed `uv`/`bun`/`cargo` versions, uncommitted changes (ask before going on)
@@ -56,7 +57,7 @@ In `AGENTS.md`, which every agent reads (Claude Code, Copilot, opencode). Create
 ```markdown
 ## Airlock
 
-- Prefer built-ins. Packages over 7 days old, with at least 1 million downloads a week and a first release over a year ago, may be added; look these up first. Ask about all others. <Enterprise: "Ask about every new package." instead>
+- Don't reinvent the wheel, and don't add a package for a few lines: use the standard library when it does the job, write short, clear code yourself; use an official SDK or well-known package when your own version would mean rebuilding it. Never write your own crypto or auth. Packages over 7 days old, with at least 1 million downloads a week and a first release over a year ago, may be added; look these up first. Ask about all others. <Enterprise: "Ask about every new package." instead>
 - Minimum release age: 7 days. Pin exact versions. Never delete or regenerate a lock file without asking.
 - Never read `.env` files; keep `.env.example` complete.
 - Follow the project's existing patterns. Airlock changes stay small; anything beyond packages and outbound requests is a recommendation, asked about first.
@@ -81,7 +82,7 @@ End with a short summary: what changed, what to do by hand, and what comes later
 
 - Never add a package version released less than 7 days ago.
 - Look up release date and downloads before adding a package. Ask me first if it has under 1 million downloads a week, was first released less than a year ago, is from an unknown publisher, or the facts are missing.
-- Prefer built-ins, then official packages (Google, Microsoft, Anthropic) and popular ones. Verify the publisher; a familiar name proves nothing.
+- Don't reinvent the wheel, and don't add a package for a few lines. Prefer the standard library, then official packages (Google, Microsoft, Anthropic) and popular ones. Verify the publisher; a familiar name proves nothing.
 ```
 
 # Add a part
@@ -89,9 +90,10 @@ End with a short summary: what changed, what to do by hand, and what comes later
 For one recommendation or request at a time, now or months later. If the safety base is missing, offer it first.
 
 1. Read only the guide for this part, and only ask what it leaves open:
+   - [recommendations.md](references/recommendations.md): which part to offer next, as the project grows
    - Languages, linters, audits, type checks, and migrations: [javascript.md](references/javascript.md), [python.md](references/python.md), [rust.md](references/rust.md), [azure-functions.md](references/azure-functions.md), [managed-platforms.md](references/managed-platforms.md) (Fabric, Databricks, Spark: preinstalled packages, validating a wheel)
    - [editors.md](references/editors.md), [secrets-and-hooks.md](references/secrets-and-hooks.md), [docker.md](references/docker.md), [updates.md](references/updates.md) (scans, updates, registry proxy or malware firewall, package inventory), [release.md](references/release.md) (environments, approvals, agent sandbox)
-   - [outbound-requests.md](references/outbound-requests.md) (host allow-list, https, request log), [rate-limiting.md](references/rate-limiting.md), [error-handling.md](references/error-handling.md), [encryption.md](references/encryption.md) (envelope encryption of user data)
+   - [outbound-requests.md](references/outbound-requests.md) (host allow-list, https, request log), [rate-limiting.md](references/rate-limiting.md), [error-handling.md](references/error-handling.md), [security-headers.md](references/security-headers.md) (headers, and hiding server and runtime details), [encryption.md](references/encryption.md) (envelope encryption of user data)
 2. Show the plan: files, packages with version and publish date, and what could break. Wait for a yes. Commit only if asked.
 3. Run the existing tests before and after, to tell old failures from new ones. List findings in existing code and ask what to fix; do not hide or mass-fix them.
 4. Update the README commands and the recorded choices, and add an ADR if the project keeps them. Report what was not run and what the user must do by hand.
@@ -100,7 +102,7 @@ For one recommendation or request at a time, now or months later. If the safety 
 
 ## Scripts and pipelines
 
-Templates: [run-checks.sh](templates/run-checks.sh), [RunChecks.ps1](templates/RunChecks.ps1), [github-pr.yml](templates/github-pr.yml), [azure-pr.yml](templates/azure-pr.yml), [github-scheduled-vuln-scan.yml](templates/github-scheduled-vuln-scan.yml), [azure-scheduled-vuln-scan.yml](templates/azure-scheduled-vuln-scan.yml). When and where to scan: [updates.md](references/updates.md).
+Templates: [run-checks.sh](templates/run-checks.sh), [RunChecks.ps1](templates/RunChecks.ps1), [github-pr.yml](templates/github-pr.yml), [azure-pr.yml](templates/azure-pr.yml), [github-scheduled-vuln-scan.yml](templates/github-scheduled-vuln-scan.yml), [azure-scheduled-vuln-scan.yml](templates/azure-scheduled-vuln-scan.yml), [RunTrivyScan.ps1](templates/RunTrivyScan.ps1). When and where to scan: [updates.md](references/updates.md).
 
 Two different jobs:
 

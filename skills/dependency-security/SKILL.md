@@ -9,7 +9,7 @@ Examples use the default release age of 7 days. Use 3 if the project recorded th
 
 ## Adding or upgrading a package
 
-1. Use a built-in if one does the job.
+1. Use the standard library or platform when it does the job. Write it yourself when the code is short and clear. Use a well-known package (an official SDK, or millions of weekly downloads) when your own version would mean rebuilding it: `azure-cosmos`, not raw HTTPS calls to Cosmos DB. Never write your own crypto, auth protocol, or client for a service that has an official SDK. Propose the package when it fits.
 2. Look it up with the script in this skill's folder (`npm`, `pypi`, or `cargo`). It shows the newest version that is old enough, downloads, install scripts, source, and known advisories from OSV.dev. A `MAL-` advisory means known malware: never install it, and tell the user. Check the name for typosquatting and that the publisher is genuine.
 
    ```bash
@@ -27,7 +27,7 @@ Examples use the default release age of 7 days. Use 3 if the project recorded th
 
    With AIRLOCK_GUARD=on, the basic guard asks the user about every package command, so give them the facts in the question.
 
-3. Over 7 days old, at least 1 million downloads a week, first released over a year ago, no advisory, nothing flagged, and not an enterprise project: add it and tell the user. Otherwise ask first, with version, publish date, downloads, the warning, and why a built-in is not enough. Advise against rarely used packages unless there is a strong reason.
+3. Over 7 days old, at least 1 million downloads a week, first released over a year ago, no advisory, nothing flagged, and not an enterprise project: add it and tell the user. Otherwise ask first, with version, publish date, downloads, the warning, and what it adds over a built-in. Advise against rarely used packages unless there is a strong reason.
 4. Make sure the release age is configured (see Config), because the check above does not cover transitive packages. Then add that version: `bun add --exact <pkg>@1.2.3`, `uv add '<pkg>==1.2.3'`, or `cargo add <pkg>@=1.2.3`. Run it as a command of its own, so the user can read it: the Airlock guard, when package questions are on, repeats the check and asks about anything it cannot read.
 5. Review the lock file diff and report the transitive packages that came in.
 

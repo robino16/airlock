@@ -70,7 +70,7 @@ jobs:
           mkdir scan
           if [ -f .trivyignore ]; then cp .trivyignore scan/; else : > scan/.trivyignore; fi
           docker save app:scan -o scan/image.tar
-          docker run --rm -v "$PWD/scan:/scan:ro" ghcr.io/aquasecurity/trivy:<VERSION>@sha256:<DIGEST> image --input /scan/image.tar             --scanners vuln --ignore-unfixed --ignorefile /scan/.trivyignore --exit-code 1
+          docker run --rm -v "$PWD/scan:/scan:ro" aquasec/trivy:<VERSION>@sha256:<DIGEST> image --input /scan/image.tar             --scanners vuln --ignore-unfixed --ignorefile /scan/.trivyignore --exit-code 1
         displayName: Trivy
 
   - job: secrets
