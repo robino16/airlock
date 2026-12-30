@@ -1,6 +1,6 @@
 # Error handling
 
-The team's pattern wins. This is the default when there is none, mostly for APIs and backends. Scripts need only the first two points.
+The team's pattern wins. This is the default when there is none, mostly for APIs and backends. Scripts need "assume logs can leak" and recommended points 1 and 2. "Callers never see internals" applies to code that answers someone else, such as an API, a web app, or a bot.
 
 ## Always: assume logs can leak
 
@@ -12,14 +12,17 @@ Logs get copied to tools, tickets, screenshots, and chats. Write every log line 
 
 The same goes for exception messages, since they end up in logs.
 
+## Always: callers never see internals
+
+Only a message written for the caller reaches it: one mapped from the error type (`{QuotaExceededError: "You have used this month's quota"}`), or one the code marks as public (a `PublicError`, or `public_message=`). Everything else gets a generic message. Give the caller a ref; the log has the details under the same ref.
+
 ## Recommended
 
 1. **Log each error once,** where it is handled: a global handler, or the place that decides to skip or retry. Lower down, add context and raise again (`raise ... from e`).
 2. **Give enough context to fix it in one go:** what was being done, on which item (document ID, page, tenant), and what the other side said (status, error code, correlation ID). Read the library's or service's error types and codes first. Before calling it done, read the log line you would get and ask whether it tells you what failed, where, and why.
 3. **A clear message, not a stack trace, for expected errors.** Use `log.error` or `log.warning` with the message and its causes. Keep the stack trace for unexpected errors at the top-level handler, and cut it to the last frames (below).
 4. **Keep the log readable.** For an error repeated across many items, log the first few and a summary at the end.
-5. **Callers get a clear message and a ref, never internals.** Only a message written to be shown, such as a `PublicError`, reaches the caller; everything else gets a generic message. The log has the details under the same ref.
-6. **Fail closed.** An error in auth or a permission check denies access; it never falls through to allow.
+5. **Fail closed.** An error in auth or a permission check denies access; it never falls through to allow.
 
 Use explicit error types where the caller acts on them (`ImageTooLargeError(InvalidImageError)`), not one per message.
 

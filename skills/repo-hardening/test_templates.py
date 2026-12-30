@@ -81,5 +81,40 @@ class RunChecksPowerShell(RunChecks):
         return ["pwsh", "-NoProfile", "-File", str(self.script), target]
 
 
+@unittest.skipIf(os.name == "nt" or not shutil.which("pwsh"), "needs PowerShell and shell stand-ins")
+class RunTrivyScan(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        base = pathlib.Path(temporary.name)
+        self.repo, tools, self.tmp = base / "repo", base / "tools", base / "tmp"
+        for folder in (self.repo / "scripts", tools, self.tmp):
+            folder.mkdir(parents=True)
+        self.log = base / "docker.log"
+        (tools / "docker").write_text('#!/bin/sh\necho "$*" >> "$DOCKER_LOG"\n[ "$1" = run ] && exit "${TRIVY_EXIT:-0}"\nexit 0\n')
+        (tools / "docker").chmod(0o755)
+        shutil.copy(TEMPLATES / "RunTrivyScan.ps1", self.repo / "scripts")
+        subprocess.run(["git", "-C", str(self.repo), "init", "-q"], check=True)
+        self.env = {**os.environ, "PATH": f"{tools}{os.pathsep}{os.environ['PATH']}", "DOCKER_LOG": str(self.log), "TMPDIR": str(self.tmp)}
+
+    def scan(self, *args, **env):
+        script = self.repo / "scripts" / "RunTrivyScan.ps1"
+        return subprocess.run(["pwsh", "-NoProfile", "-File", str(script), *args], env={**self.env, **env}, capture_output=True, text=True)
+
+    def test_scans_archive_without_socket_and_cleans_up(self):
+        self.assertEqual(self.scan("-Build").returncode, 0)
+        calls = self.log.read_text()
+        self.assertIn("build --tag app:scan", calls)
+        self.assertIn("save app:scan", calls)
+        self.assertIn("--input /scan/image.tar", calls)
+        self.assertNotIn("docker.sock", calls)
+        self.assertEqual(list(self.tmp.iterdir()), [])
+
+    def test_finding_fails(self):
+        self.assertEqual(self.scan(TRIVY_EXIT="1").returncode, 1)
+        self.assertNotIn("build", self.log.read_text())
+        self.assertEqual(list(self.tmp.iterdir()), [])
+
+
 if __name__ == "__main__":
     unittest.main()

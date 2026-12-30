@@ -12,10 +12,12 @@ Copy `bunfig.toml` with the lock file, install from the lock file, and run as no
 
 Scan on a schedule, not in pull requests or releases, unless the user wants that ([updates.md](updates.md)). The scan is the `image` job in the scheduled scan templates.
 
-- **Digest only, and no `trivy-action`:** attackers replaced Trivy releases and most action tags with malware in March 2026 ([advisory](https://github.com/aquasecurity/trivy/security/advisories/GHSA-69fq-xp46-6x23)).
+- **The official `aquasec/trivy` image from Docker Hub, pinned by digest, and no `trivy-action`:** attackers replaced Trivy releases and most action tags with malware in March 2026 ([advisory](https://github.com/aquasecurity/trivy/security/advisories/GHSA-69fq-xp46-6x23)).
 - **No Docker socket:** the template scans a saved archive instead.
 - It fails only when a patch exists (`--ignore-unfixed`). Offer `--severity HIGH,CRITICAL` if that is too strict.
 - If production runs another version than `main`, pull and scan the digest that runs there.
+
+**Locally,** if Docker is installed, offer a helper such as [RunTrivyScan.ps1](../templates/RunTrivyScan.ps1) (`-Build` builds first; write a `.sh` for Linux and macOS teams). It uses the same pinned image and saved archive as the scheduled scan, and unlike it also looks for secrets in the layers. Keep it out of the local check script, which stays fast and Docker-free.
 
 For each finding, propose in this order:
 
