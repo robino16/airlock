@@ -1,11 +1,11 @@
 {
-  "description": "Load the Airlock rules, keep agents out of .env files, and ask before changes to code that runs by itself. With AIRLOCK_GUARD=on, also ask before package changes",
+  "description": "Load the Airlock rules, and guard tool calls: keep agents out of .env files, and ask before package changes and changes to code that runs by itself. AIRLOCK_GUARD=off turns the guard off",
   "hooks": {
     "SessionStart": [
       {
         "hooks": [
-          { "type": "command", "command": "cat \"${CLAUDE_PLUGIN_ROOT}/AGENTS.md\"" },
-          { "type": "command", "shell": "bash", "command": "(. \"${CLAUDE_PLUGIN_ROOT}/hooks/find-python.sh\") >/dev/null || echo '{\"systemMessage\": \"Airlock: basic guard, because no Python 3.8+ was found. With AIRLOCK_GUARD=on, it asks about every package command instead of looking packages up. For fewer questions, install Python or run: uv python install\", \"hookSpecificOutput\": {\"hookEventName\": \"SessionStart\", \"additionalContext\": \"Airlock runs its basic guard: no Python, so package_info.py cannot run. Look packages up through the registry APIs listed in the airlock:dependency-security skill, and if AIRLOCK_GUARD is on, expect the user to be asked about every package command.\"}}'" }
+          { "type": "command", "command": "cat \"${CLAUDE_PLUGIN_ROOT}/RULES.md\"" },
+          { "type": "command", "shell": "bash", "command": "\"$BASH\" \"${CLAUDE_PLUGIN_ROOT}/hooks/guard-status.sh\"" }
         ]
       }
     ],
@@ -15,7 +15,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "p=$(. \"${CLAUDE_PLUGIN_ROOT}/hooks/find-python.sh\") || exec \"$BASH\" \"${CLAUDE_PLUGIN_ROOT}/hooks/guard-basic.sh\"; exec \"$p\" \"${CLAUDE_PLUGIN_ROOT}/hooks/guard.py\"",
+            "command": "[ \"$AIRLOCK_GUARD\" = off ] && exit 0; python=$(. \"${CLAUDE_PLUGIN_ROOT}/hooks/find-python.sh\") || exit 0; exec \"$python\" \"${CLAUDE_PLUGIN_ROOT}/hooks/guard.py\"",
             "shell": "bash",
             "timeout": 60,
             "onFailure": "block"
