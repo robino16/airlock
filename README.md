@@ -24,10 +24,10 @@ You need:
 
 Airlock is installed per repository. In your project folder:
 
-1. Install the latest release, [v0.3.0](https://github.com/robino16/airlock/tree/v0.3.0):
+1. Install the latest release, [v0.4.0](https://github.com/robino16/airlock/tree/v0.4.0):
 
    ```bash
-   claude plugin marketplace add "robino16/airlock#d667437aa2e4218a60a85c395000978901399ba6ba9260dccce8842d7102355a" --scope project
+   claude plugin marketplace add "robino16/airlock#f6ac046a45bb8983f03ca39bc9a4f879b00043c14ab6691baabd8b8af1c2aebf" --scope project
    claude plugin install airlock@robino16 --scope project
    ```
 
