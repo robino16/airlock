@@ -16,7 +16,7 @@ Examples use the default release age of 7 days. Use 3 if the project recorded th
    python3 scripts/package_info.py npm zod --days 7
    ```
 
-   **Without Python** (the session start says "basic guard"), do not install one. Read the same facts from the registry APIs with `curl -s` or a web fetch, and never guess:
+   **Without Python** (the session start says the guard is off because no Python was found), do not install one. Read the same facts from the registry APIs with `curl -s` or a web fetch, and never guess:
 
    | Registry | Publish dates, deprecated or yanked, install scripts | Downloads |
    |---|---|---|
@@ -25,10 +25,8 @@ Examples use the default release age of 7 days. Use 3 if the project recorded th
    | crates.io | `https://crates.io/api/v1/crates/<pkg>` (send a `User-Agent`) | `recent_downloads` there is for 90 days: divide by 13 |
    | Advisories, all three | `curl -s -X POST https://api.osv.dev/v1/query -d '{"package":{"name":"<pkg>","ecosystem":"npm"},"version":"<version>"}'` (`PyPI`, `crates.io`) | |
 
-   With AIRLOCK_GUARD=on, the basic guard asks the user about every package command, so give them the facts in the question.
-
 3. Over 7 days old, at least 1 million downloads a week, first released over a year ago, no advisory, nothing flagged, and not an enterprise project: add it and tell the user. Otherwise ask first, with version, publish date, downloads, the warning, and what it adds over a built-in. Advise against rarely used packages unless there is a strong reason.
-4. Make sure the release age is configured (see Config), because the check above does not cover transitive packages. Then add that version: `bun add --exact <pkg>@1.2.3`, `uv add '<pkg>==1.2.3'`, or `cargo add <pkg>@=1.2.3`. Run it as a command of its own, so the user can read it: the Airlock guard, when package questions are on, repeats the check and asks about anything it cannot read.
+4. Make sure the release age is configured (see Config), because the check above does not cover transitive packages. Then add that version: `bun add --exact <pkg>@1.2.3`, `uv add '<pkg>==1.2.3'`, or `cargo add <pkg>@=1.2.3`. Run it as a command of its own, so the user can read it: the Airlock guard repeats the check and asks about anything it cannot read.
 5. Review the lock file diff and report the transitive packages that came in.
 
 ## Starting a project from a template

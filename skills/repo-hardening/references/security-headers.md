@@ -1,6 +1,6 @@
 # Security headers and what responses reveal
 
-Rule 13 in Airlock's `AGENTS.md`. Set headers in one place: the app's middleware, or the proxy or platform in front of it (Front Door, App Gateway, nginx, Static Web Apps). Check what is already set there before adding the same header twice. In existing code, add the missing headers to the project's own middleware, in its style.
+Rule 13 in Airlock's rules (`RULES.md`). Set headers in one place: the app's middleware, or the proxy or platform in front of it (Front Door, App Gateway, nginx, Static Web Apps). Check what is already set there before adding the same header twice. In existing code, add the missing headers to the project's own middleware, in its style.
 
 ## Reveal nothing about the server
 
